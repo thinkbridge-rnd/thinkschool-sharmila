@@ -1,0 +1,1 @@
+This repository contains my daily learning activities, coding exercises, and assignments during the Thinkschool Apprentice Software Engineer Program

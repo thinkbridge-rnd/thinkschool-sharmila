@@ -1,0 +1,72 @@
+namespace QuotesApi.Models;
+
+/// <summary>
+/// Aggregate root: a named, shareable set of quotes owned by a user.
+/// Every change to the collection (and its items) must go through the methods
+/// on this class, so the rules below can never be skipped.
+/// </summary>
+public class Collection
+{
+    public const int MinNameLength = 3;
+    public const int MaxNameLength = 80;
+    public const int MaxItems = 50;
+
+    // The real list is private. Outside code only sees a read-only view,
+    // so nobody can call .Add() on it and bypass AddItem().
+    private readonly List<CollectionItem> _items = new();
+
+    // Used only by EF Core when it loads a collection from the database.
+    private Collection() { }
+
+    public Collection(string? name, string? ownerId)
+    {
+        Name = ValidateName(name);
+
+        if (string.IsNullOrWhiteSpace(ownerId))
+            throw new DomainException("OwnerId is required.");
+
+        OwnerId = ownerId.Trim();
+    }
+
+    public int Id { get; private set; }
+    public string Name { get; private set; } = string.Empty;
+    public string OwnerId { get; private set; } = string.Empty;
+
+    public IReadOnlyCollection<CollectionItem> Items => _items.AsReadOnly();
+
+    public void AddItem(int quoteId)
+    {
+        if (quoteId <= 0)
+            throw new DomainException("QuoteId must be a positive number.");
+
+        if (_items.Any(item => item.QuoteId == quoteId))
+            throw new DomainException($"Quote {quoteId} is already in this collection.");
+
+        if (_items.Count >= MaxItems)
+            throw new DomainException($"A collection cannot contain more than {MaxItems} quotes.");
+
+        _items.Add(new CollectionItem(quoteId, DateTime.UtcNow));
+    }
+
+    /// <returns>true if the quote was in the collection and got removed, false if it was not there.</returns>
+    public bool RemoveItem(int quoteId)
+    {
+        var item = _items.FirstOrDefault(item => item.QuoteId == quoteId);
+        if (item is null)
+            return false;
+
+        _items.Remove(item);
+        return true;
+    }
+
+    private static string ValidateName(string? name)
+    {
+        var trimmed = name?.Trim() ?? string.Empty;
+
+        if (trimmed.Length < MinNameLength || trimmed.Length > MaxNameLength)
+            throw new DomainException(
+                $"Collection name must be between {MinNameLength} and {MaxNameLength} characters (not counting leading/trailing spaces).");
+
+        return trimmed;
+    }
+}

@@ -1,0 +1,1 @@
+I was surprised that both C# and TypeScript can do the same work using just one line of code. C# automatically creates a project file called .csproj, but TypeScript can run directly using Node.js 24 without creating an extra project file. I learned that both languages work differently when setting up and running a program

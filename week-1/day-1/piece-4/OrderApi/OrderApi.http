@@ -1,0 +1,30 @@
+@OrderApi_HostAddress = http://localhost:5231
+
+### Create an order (needs a customer with Id 1 and a product with Id 1 in orders.db)
+POST {{OrderApi_HostAddress}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": 1,
+  "items": [
+    { "productId": 1, "quantity": 2 }
+  ],
+  "shippingMethod": "STANDARD",
+  "shippingAddress": "1 Main Street",
+  "shippingCity": "Pune",
+  "shippingPostalCode": "411001",
+  "paymentMethod": "CARD"
+}
+
+### Get an order by id
+GET {{OrderApi_HostAddress}}/api/orders/1
+Accept: application/json
+
+### Invalid order -> 400 with a validation problem
+POST {{OrderApi_HostAddress}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": 1,
+  "items": []
+}
