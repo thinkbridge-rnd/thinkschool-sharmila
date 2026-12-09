@@ -41,3 +41,45 @@ I learned how to test business rules directly on the Collection class, without a
 Challenges Faced:
 
 It was hard at first to understand how domain tests are different from API tests. After changing RemoveItem, the DELETE endpoint would have returned 400 instead of 404, so I added a Contains check to keep it at 404. All 6 tests passed.
+
+Piece 4 – Rich Quote Domain Model
+
+Start Time: 6:35 PM
+Completion Time: 8:04 PM
+Tasks Completed: Yes
+
+What I Learned:
+
+I learned the difference between an anemic model (only public get/set) and a rich model that protects its own rules. Now a Quote can only be made with Quote.Create, which checks author (1-200 characters) and text (1-1000 characters) and returns a Result. Text cannot be changed after creation, and delete is now a soft delete that only sets IsDeleted.
+
+Challenges Faced:
+
+I found that the old validator allowed only 100 characters for author while the rule was 200, so I removed it to keep the rules in one place. I had to add a query filter so deleted quotes are hidden everywhere, and a migration for the IsDeleted column. I added domain tests for each rule and API tests for soft delete.
+
+Piece 6 – JWT Login and Protecting Endpoints
+
+Start Time: 9:00 PM
+Completion Time: 10:30 PM
+Tasks Completed: Yes
+
+What I Learned:
+
+I added a login endpoint that returns a JWT, and a Users table where passwords are stored as BCrypt hashes, never as plain text. The token is signed with HS256 using a 256-bit key from user-secrets, not from the code. POST and DELETE on /api/quotes now need a token, and GET stays open. I tested it with curl: no token gave 401, a valid token gave 201, and an expired token gave 401 with the "token expired" header. All 46 tests passed.
+
+Challenges Faced:
+
+The app did not start at first because no signing key was saved on my machine, so I created one with dotnet user-secrets. I also had to set ASPNETCORE_ENVIRONMENT to Development so the secrets would load, and delete the old database because it had a user with a different password.
+
+Piece 7 – Refresh Tokens with Rotation and Reuse Detection
+
+Start Time: 8:36 AM
+Completion Time: 9:16 AM
+Tasks Completed: Yes
+
+What I Learned:
+
+I learned why we use two tokens: a short access token (15 minutes) and a refresh token (7 days) that gets a new access token without logging in again. I added a RefreshTokens table that stores only the SHA-256 hash of the token, plus refresh and logout endpoints. Every refresh gives a new pair and revokes the old token. If an old token is used again, it means it was stolen, so the whole chain is revoked and a security warning is logged.
+
+Challenges Faced:
+
+At first I did not understand what the task was asking or what "reuse detection" meant. I had to run "dotnet ef migrations add AddRefreshTokens" before the tests would work. The app did not start until I set ASPNETCORE_ENVIRONMENT to Development so the signing key from user-secrets would load. All 58 tests passed, and I also tested login, refresh, reuse, and logout against the running app.

@@ -1,0 +1,74 @@
+using Microsoft.EntityFrameworkCore;
+using QuotesApi.Models;
+
+namespace QuotesApi.Data;
+
+public class QuotesDbContext : DbContext
+{
+    public QuotesDbContext(DbContextOptions<QuotesDbContext> options)
+        : base(options) { }
+
+    public DbSet<Quote> Quotes => Set<Quote>();
+    public DbSet<Collection> Collections => Set<Collection>();
+    public DbSet<User> Users => Set<User>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.HasKey(u => u.Id);
+
+            entity.Property(u => u.Email)
+                .IsRequired()
+                .HasMaxLength(User.MaxEmailLength);
+
+            // One account per email. Emails are stored lower-case (User.NormalizeEmail),
+            // so this also catches "A@x.com" vs "a@x.com".
+            entity.HasIndex(u => u.Email).IsUnique();
+
+            // A BCrypt hash is always 60 characters.
+            entity.Property(u => u.PasswordHash)
+                .IsRequired()
+                .HasMaxLength(60);
+        });
+
+        modelBuilder.Entity<Quote>(entity =>
+        {
+            entity.HasKey(q => q.Id);
+
+            // Every query on Quotes gets "WHERE IsDeleted = 0" added automatically,
+            // so a soft-deleted quote is invisible to GET, the list, and the
+            // "does this quote exist?" check when adding to a collection.
+            entity.HasQueryFilter(q => !q.IsDeleted);
+        });
+
+        modelBuilder.Entity<Collection>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+
+            entity.Property(c => c.Name)
+                .IsRequired()
+                .HasMaxLength(80);
+
+            entity.Property(c => c.OwnerId)
+                .IsRequired();
+
+            entity.OwnsMany(c => c.Items, items =>
+            {
+                items.WithOwner().HasForeignKey("CollectionId");
+                items.Property<int>("Id");
+                items.HasKey("Id");
+                items.Property(i => i.QuoteId).IsRequired();
+                items.Property(i => i.AddedAt).IsRequired();
+
+                // Safety net in the database: even if two requests race past the
+                // aggregate's duplicate check at the same moment, the DB refuses
+                // a second row with the same (CollectionId, QuoteId).
+                items.HasIndex("CollectionId", nameof(CollectionItem.QuoteId)).IsUnique();
+            });
+
+            entity.Navigation(c => c.Items).UsePropertyAccessMode(
+                PropertyAccessMode.Field);
+        });
+    }
+}
