@@ -1,0 +1,101 @@
+using QuotesApi.Auth;
+using QuotesApi.Contracts;
+using QuotesApi.Repositories;
+
+namespace QuotesApi.Extensions;
+
+public static class AuthEndpointsExtensions
+{
+    public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/api/auth/login", LoginAsync);
+
+        // Refresh and logout do NOT need an access token: the refresh token in the body is the
+        // proof. (When the client refreshes, its access token has usually already expired.)
+        app.MapPost("/api/auth/refresh", RefreshAsync);
+        app.MapPost("/api/auth/logout", LogoutAsync);
+
+        return app;
+    }
+
+    private static async Task<IResult> LoginAsync(
+        LoginRequest request,
+        IUserRepository users,
+        RefreshTokenService refreshTokens,
+        CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        if (string.IsNullOrWhiteSpace(request.Email))
+            errors["email"] = ["Email is required."];
+
+        if (string.IsNullOrEmpty(request.Password))
+            errors["password"] = ["Password is required."];
+
+        if (errors.Count > 0)
+            return Results.ValidationProblem(errors);
+
+        var user = await users.GetByEmailAsync(request.Email!, ct);
+
+        if (user is null)
+        {
+            // Same work and same answer as a wrong password, so the response
+            // does not reveal whether this email has an account.
+            Passwords.VerifyAgainstDummy(request.Password!);
+            return InvalidCredentials();
+        }
+
+        if (!Passwords.Verify(request.Password!, user.PasswordHash))
+            return InvalidCredentials();
+
+        // Mints the access token AND saves the refresh token's hash in the RefreshTokens table.
+        return Results.Ok(await refreshTokens.IssueAsync(user, ct));
+    }
+
+    private static async Task<IResult> RefreshAsync(
+        RefreshRequest request,
+        RefreshTokenService refreshTokens,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.RefreshToken))
+            return MissingRefreshToken();
+
+        var pair = await refreshTokens.RefreshAsync(request.RefreshToken, ct);
+
+        // One answer for unknown, expired, revoked and reused tokens, so the response
+        // does not tell an attacker which of them it was.
+        return pair is null
+            ? Results.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "Refresh failed",
+                detail: "The refresh token is invalid, expired or revoked. Please log in again.")
+            : Results.Ok(pair);
+    }
+
+    private static async Task<IResult> LogoutAsync(
+        RefreshRequest request,
+        RefreshTokenService refreshTokens,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.RefreshToken))
+            return MissingRefreshToken();
+
+        await refreshTokens.RevokeAsync(request.RefreshToken, ct);
+
+        // 204 even for an unknown token: logging out twice is not an error.
+        // Note: the access token keeps working until it expires (at most 15 minutes).
+        return Results.NoContent();
+    }
+
+    private static IResult MissingRefreshToken() =>
+        Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["refresh_token"] = ["refresh_token is required."]
+        });
+
+    private static IResult InvalidCredentials() =>
+        Results.Problem(
+            statusCode: StatusCodes.Status401Unauthorized,
+            title: "Login failed",
+            detail: "Invalid email or password.");
+}
