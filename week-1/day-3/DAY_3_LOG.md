@@ -13,3 +13,17 @@ I learned how to let Microsoft (Entra ID) handle customer login, so my API does 
 Challenges Faced:
 
 At first I did not understand terms like tenant, issuer, audience and selector. My Gmail account had no Azure directory (error AADSTS16000), so I created a free Azure account. After installing the Azure CLI I had to open a new terminal, and az login needed --allow-no-subscriptions. jwt.ms was down, so I decoded the token in PowerShell. The API did not start in Production mode because user-secrets were not loaded, so I ran it with --environment Development.
+
+Piece 2 – Authorization with Policies and a Custom Handler
+
+Start Time: 3:00 PM
+Completion Time: 4:10 PM
+Tasks Completed: Yes
+
+What I Learned:
+
+Authentication checks who the user is (401), and authorization checks what they are allowed to do (403). I made named policies in Program.cs that check the quotes.write scope, and a custom handler so users can delete only their own quotes. I tested with real tokens and all tests passed.
+
+Challenges Faced:
+
+Entra puts all scopes in one "scp" string, so RequireClaim did not work and I had to split the string. az login used the wrong tenant (AADSTS500011), so I added --tenant. My user-secrets did not load until I ran "dotnet run -- --environment Development".
