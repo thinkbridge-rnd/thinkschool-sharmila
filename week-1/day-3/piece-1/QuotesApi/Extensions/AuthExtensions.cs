@@ -26,6 +26,14 @@ public static class AuthExtensions
                 "Jwt:RefreshTokenDays must be greater than 0.")
             .ValidateOnStart();
 
+        // Read the "Entra" section the same way: wrong IDs stop the app at startup.
+        services.AddOptions<EntraOptions>()
+            .Bind(configuration.GetSection(EntraOptions.SectionName))
+            .Validate(o => o.IsValid(),
+                "Entra:TenantId and Entra:ClientId must be GUIDs, Entra:Audience is required, " +
+                "and Entra:Instance must be an https address.")
+            .ValidateOnStart();
+
         // SINGLETON: TokenService only holds the options, the clock and the signing key,
         // all of which are themselves singletons and never change.
         services.AddSingleton<TokenService>();
@@ -36,12 +44,26 @@ public static class AuthExtensions
         // SCOPED: it holds the DbContext, which is scoped.
         services.AddScoped<RefreshTokenService>();
 
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer();
+        // Two ways to prove who you are, plus a "selector" that is the default:
+        // - Local: tokens this API signs itself (internal callers).
+        // - Entra: tokens Microsoft Entra ID signs (SPA / customer-facing users).
+        // - Selector: reads the token's "iss" claim and forwards to Local or Entra.
+        services.AddAuthentication(AuthSchemes.Selector)
+            .AddPolicyScheme(AuthSchemes.Selector, "Local or Entra JWT", policy =>
+            {
+                policy.ForwardDefaultSelector = context =>
+                {
+                    var entra = context.RequestServices.GetRequiredService<IOptions<EntraOptions>>().Value;
+                    return JwtSchemeSelector.SelectScheme(context.Request.Headers.Authorization, entra.Issuer);
+                };
+            })
+            .AddJwtBearer(AuthSchemes.Local)
+            .AddJwtBearer(AuthSchemes.Entra);
 
+        // LOCAL scheme: unchanged from Day 2.
         // The bearer options are filled in from JwtOptions when they are first needed,
         // so tests can change Jwt:* settings and the real checks use the new values.
-        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+        services.AddOptions<JwtBearerOptions>(AuthSchemes.Local)
             .Configure<IOptions<JwtOptions>>((bearer, jwtOptions) =>
             {
                 var jwt = jwtOptions.Value;
@@ -73,6 +95,46 @@ public static class AuthExtensions
                     // The default is 5 minutes of grace after "exp". Zero means a token
                     // stops working exactly when it expires.
                     ClockSkew = TimeSpan.Zero
+                };
+            });
+
+        // ENTRA scheme: trusts tokens that Microsoft Entra ID issued for this API.
+        services.AddOptions<JwtBearerOptions>(AuthSchemes.Entra)
+            .Configure<IOptions<EntraOptions>>((bearer, entraOptions) =>
+            {
+                var entra = entraOptions.Value;
+
+                // https://login.microsoftonline.com/{tenant}/v2.0
+                // There is no shared secret here. On the first Entra request the handler downloads
+                // {Authority}/.well-known/openid-configuration and the PUBLIC keys it lists, and
+                // checks the token's signature with them. When Microsoft rotates its keys, the
+                // handler downloads the new ones by itself.
+                bearer.Authority = entra.Authority;
+
+                bearer.MapInboundClaims = false;
+                bearer.IncludeErrorDetails = true;
+
+                bearer.TokenValidationParameters = new TokenValidationParameters
+                {
+                    // Only our tenant: a token from another company's Entra is refused.
+                    ValidateIssuer = true,
+                    ValidIssuer = entra.Issuer,
+
+                    // Only tokens meant for THIS API (aud = our client ID). A real Entra token
+                    // for another API (e.g. Microsoft Graph) is refused.
+                    ValidateAudience = true,
+                    ValidAudience = entra.Audience,
+
+                    ValidateIssuerSigningKey = true,
+                    // Entra signs access tokens with RS256. Accepting only RS256 means a token
+                    // that says "alg": "HS256" (signed with some shared secret) is refused here.
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+
+                    ValidateLifetime = true,
+                    RequireExpirationTime = true,
+                    // Microsoft's clock and this server's clock are different machines, so allow
+                    // 1 minute of difference (not the default 5).
+                    ClockSkew = TimeSpan.FromMinutes(1)
                 };
             });
 

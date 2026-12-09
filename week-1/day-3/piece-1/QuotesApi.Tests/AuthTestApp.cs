@@ -29,13 +29,15 @@ public sealed class AuthTestApp : IAsyncDisposable
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"quotes-auth-test-{Guid.NewGuid()}.db");
 
-    public AuthTestApp()
+    /// <param name="configure">Optional extra test setup, e.g. FakeEntra.UseIn.</param>
+    public AuthTestApp(Action<IWebHostBuilder>? configure = null)
     {
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             UseTestSettings(builder, _dbPath);
             // Every log line the app writes also goes into Logs, so tests can check them.
             builder.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(Logs));
+            configure?.Invoke(builder);
         });
     }
 
