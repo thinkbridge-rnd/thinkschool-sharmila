@@ -1,5 +1,5 @@
 # CI for the Quotes API: restore, build and test on every push and on every pull request to main.
-# The job fails if any test fails or if line coverage is below 70%.
+# The job fails if any test fails or if line coverage is below 80%.
 # This replaces the old piece-7-tests.yml workflow.
 name: CI
 
@@ -15,10 +15,11 @@ on:
 
 env:
   # Folder that holds the solution being tested. Change this one line to test another piece.
-  SOLUTION_DIR: week-1/day-4/piece-1
+  SOLUTION_DIR: week-1/day-4/piece-2
   SOLUTION_FILE: QuotesApi.slnx
   # Minimum line coverage, in percent.
-  MIN_LINE_COVERAGE: 70
+  # Raised from 70 to 80 in Day 4 piece 2, so coverage cannot quietly drop below the target again.
+  MIN_LINE_COVERAGE: 80
 
 jobs:
   build-and-test:
@@ -65,7 +66,7 @@ jobs:
           if-no-files-found: warn
 
       # Merge the coverage files of all test projects into one report:
-      # an HTML report to browse, and a JSON summary used for the 70% check.
+      # an HTML report to browse, and a JSON summary used for the 80% check.
       - name: Build coverage report
         if: always()
         run: |
