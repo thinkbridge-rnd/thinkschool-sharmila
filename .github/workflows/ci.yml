@@ -15,7 +15,7 @@ on:
 
 env:
   # Folder that holds the solution being tested. Change this one line to test another piece.
-  SOLUTION_DIR: week-1/day-4/piece-4
+  SOLUTION_DIR: week-1/day-4/piece-5
   SOLUTION_FILE: QuotesApi.slnx
   # Minimum line coverage, in percent.
   # Raised from 70 to 80 in Day 4 piece 2, so coverage cannot quietly drop below the target again.
