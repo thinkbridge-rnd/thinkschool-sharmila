@@ -272,6 +272,12 @@ public class QuoteTests
     }
 
     [Fact]
+public void Deliberately_failing_test_to_check_ci_blocks_merge()
+{
+    Assert.Equal(1, 2);
+}
+
+    [Fact]
     public void Delete_AlreadyDeletedQuote_StaysDeleted()
     {
         // Arrange
