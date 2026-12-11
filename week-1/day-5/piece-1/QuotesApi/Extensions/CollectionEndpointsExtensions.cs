@@ -59,10 +59,10 @@ public static class CollectionEndpointsExtensions
             : Results.Ok(CollectionResponse.From(collection));
     }
 
-    // SLOW ON PURPOSE (Day 5 piece 1): this is an N+1 query.
-    // 1 query loads the collection and its items, then the loop runs 1 more query PER item
-    // (quotes.GetByIdAsync). A collection with 50 quotes = 51 database round trips.
-    // In Jaeger / Aspire this shows up as a long row of small SELECT spans, one after another.
+    // Day 5 piece 1: this used to be an N+1 query (one SELECT per item in a loop).
+    // The trace in Jaeger showed 31 SQL calls for a collection of 30 quotes.
+    // Now it is always 2 queries, however many quotes the collection has:
+    // 1 for the collection and its items, 1 for all the quotes (WHERE Id IN (...)).
     private static async Task<IResult> GetCollectionQuotesAsync(
         int id,
         ICollectionRepository collections,
@@ -73,16 +73,21 @@ public static class CollectionEndpointsExtensions
         if (collection is null)
             return CollectionNotFound(id);
 
-        var result = new List<QuoteResponse>();
-        foreach (var item in collection.Items.OrderBy(i => i.AddedAt))
-        {
-            // One database query for every item in the collection.
-            var quote = await quotes.GetByIdAsync(item.QuoteId, ct);
+        var orderedIds = collection.Items
+            .OrderBy(i => i.AddedAt)
+            .Select(i => i.QuoteId)
+            .ToList();
 
-            // A soft-deleted quote is not returned by the repository, so it is skipped.
-            if (quote is not null)
-                result.Add(QuoteResponse.From(quote));
-        }
+        // One query for all quotes. The database does not keep our order,
+        // so we put them in a dictionary and read them back in the order they were added.
+        var quotesById = (await quotes.GetByIdsAsync(orderedIds, ct))
+            .ToDictionary(q => q.Id);
+
+        // A soft-deleted quote is not returned by the repository, so it is skipped.
+        var result = orderedIds
+            .Where(quotesById.ContainsKey)
+            .Select(quoteId => QuoteResponse.From(quotesById[quoteId]))
+            .ToList();
 
         return Results.Ok(result);
     }
