@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+# Day 5 piece 4: deploy QuotesApi to Azure Container Apps with the Azure Developer CLI (azd).
+# "azd up" = "azd provision" (create the Azure resources from infra/main.bicep)
+#          + "azd deploy"    (build the container image, push it to the registry, run it).
+name: quotes-api
+
+services:
+  # "api" must match the azd-service-name tag on the Container App in infra/resources.bicep,
+  # that tag is how azd finds the app to deploy to.
+  api:
+    # The folder with QuotesApi.csproj. Only this project is deployed, not the test projects.
+    project: ./QuotesApi
+    language: dotnet
+    host: containerapp
+    # There is no Dockerfile: like in piece 2, the image is built by the .NET SDK
+    # (dotnet publish with container support), using the settings in QuotesApi.csproj.
