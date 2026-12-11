@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+TestResults/
+*.db
+*.db-shm
+*.db-wal
+login.json
+
+# azd environment folder: holds the environment values, including secrets. Never commit it.
+.azure/
