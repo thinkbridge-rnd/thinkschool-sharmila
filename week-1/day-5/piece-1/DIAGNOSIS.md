@@ -18,7 +18,12 @@ It was an N+1 query: the endpoint loaded the collection, then ran a separate
 I fixed it by loading all the quotes in one query (`WHERE [Id] IN (...)`, the new `GetByIdsAsync`).
 After the fix the trace has 2 queries and 5 spans, and the request takes about 100 ms.
 
-## Bonus: KQL
+## Bonus: KQL (tested in App Insights)
 
-See queries 5 and 6 in `azure/queries.kql`: slow endpoints by p95 duration, and endpoints that run
-more than 10 SQL queries per request (N+1 suspects).
+See queries 5 and 6 in `azure/queries.kql`.
+
+- Query 5 (slow endpoints, p95 over 1 second) found `GET /api/collections/{id:int}/quotes` at the top,
+  p95 = 1746 ms (`kql-query5.png`).
+- Query 6 (N+1 suspects, more than 10 SQL calls per request) found only the same endpoint, with up to
+  62 SQL calls in one request: 31 queries, each stored as an EF Core span and a SqlClient span (`kql-query6.png`).
+  It takes the endpoint name from `requests` with a join, because `operation_Name` is empty on dependency rows.
