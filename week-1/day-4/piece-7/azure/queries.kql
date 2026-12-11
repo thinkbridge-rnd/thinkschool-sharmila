@@ -1,0 +1,31 @@
+// Day 4 piece 6: KQL queries for the Quotes API in App Insights.
+// Azure portal > Application Insights (appi-quotes-api) > Logs. Run one query at a time.
+// Data shows up 2-5 minutes after the request.
+
+// 1. Everything one user did in the last 15 minutes, in order (the query from the assignment).
+//    UserId is "local:{user id}" for our own users and "entra:{object id}" for Entra users.
+traces
+| where timestamp > ago(15m)
+| where customDimensions.UserId == "local:1"
+| order by timestamp asc
+
+// 2. Which requests reached App Insights, and how fast they were.
+//    Also shows the exact name of the create-quote request that the alert filters on.
+requests
+| where timestamp > ago(1h)
+| summarize count = count(), avg_ms = avg(duration), p95_ms = percentile(duration, 95) by name, resultCode
+| order by count desc
+
+// 3. What the alert looks at: average duration of POST /api/quotes per 5 minutes.
+requests
+| where timestamp > ago(1h)
+| where name in ("POST /api/quotes", "POST /api/quotes/")
+| summarize avg_ms = avg(duration), count = count() by bin(timestamp, 5m)
+| order by timestamp asc
+
+// 4. One request end to end: the request, its SQL calls and its log lines share one operation_Id
+//    (the same TraceId that is in the console logs). Paste a TraceId from the console here.
+union requests, dependencies, traces
+| where operation_Id == "PASTE-A-TRACE-ID-HERE"
+| project timestamp, itemType, name, message, duration, customDimensions
+| order by timestamp asc

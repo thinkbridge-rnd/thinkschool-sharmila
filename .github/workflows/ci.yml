@@ -1,0 +1,99 @@
+# CI for the Quotes API: restore, build and test on every push and on every pull request to main.
+# The job fails if any test fails or if line coverage is below 80%.
+# This replaces the old piece-7-tests.yml workflow.
+name: CI
+
+on:
+  # Run on a push to any branch.
+  push:
+    branches: ["**"]
+  # Run on pull requests that target main.
+  pull_request:
+    branches: [main]
+  # Adds a "Run workflow" button on the Actions tab, to run it by hand.
+  workflow_dispatch:
+
+env:
+  # Folder that holds the solution being tested. Change this one line to test another piece.
+  SOLUTION_DIR: week-1/day-4/piece-6
+  SOLUTION_FILE: QuotesApi.slnx
+  # Minimum line coverage, in percent.
+  # Raised from 70 to 80 in Day 4 piece 2, so coverage cannot quietly drop below the target again.
+  MIN_LINE_COVERAGE: 80
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    # Stop a stuck run instead of using minutes for hours.
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        working-directory: ${{ env.SOLUTION_DIR }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore packages
+        run: dotnet restore ${{ env.SOLUTION_FILE }}
+
+      - name: Build
+        run: dotnet build ${{ env.SOLUTION_FILE }} --no-restore
+
+      # Runs the unit tests and the integration tests. The integration tests start a real
+      # SQL Server with Testcontainers; the ubuntu-latest runner already has Docker running.
+      # Each test project writes its results to its own TestResults folder:
+      # test-results.trx and a coverage.cobertura.xml file. A failing test fails this step.
+      - name: Test
+        run: >
+          dotnet test ${{ env.SOLUTION_FILE }} --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --collect:"XPlat Code Coverage"
+
+      # Upload the test results even when tests fail, so the failures can be inspected.
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: ${{ env.SOLUTION_DIR }}/**/TestResults/**/*.trx
+          if-no-files-found: warn
+
+      # Merge the coverage files of all test projects into one report:
+      # an HTML report to browse, and a JSON summary used for the 80% check.
+      - name: Build coverage report
+        if: always()
+        run: |
+          dotnet tool install --global dotnet-reportgenerator-globaltool
+          reportgenerator \
+            -reports:"**/TestResults/**/coverage.cobertura.xml" \
+            -targetdir:"CoverageReport" \
+            -reporttypes:"Html;JsonSummary;MarkdownSummaryGithub"
+          # Show the summary on the run's Summary page.
+          cat CoverageReport/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: |
+            ${{ env.SOLUTION_DIR }}/CoverageReport/
+            ${{ env.SOLUTION_DIR }}/**/TestResults/**/coverage.cobertura.xml
+          if-no-files-found: warn
+
+      # Fail the job when merged line coverage is below the minimum.
+      - name: Check coverage is at least ${{ env.MIN_LINE_COVERAGE }}%
+        run: |
+          coverage=$(jq '.summary.linecoverage' CoverageReport/Summary.json)
+          echo "Line coverage: ${coverage}% (minimum ${MIN_LINE_COVERAGE}%)"
+          if awk -v c="$coverage" -v m="$MIN_LINE_COVERAGE" 'BEGIN { exit !(c < m) }'; then
+            echo "::error::Line coverage ${coverage}% is below ${MIN_LINE_COVERAGE}%."
+            exit 1
+          fi
