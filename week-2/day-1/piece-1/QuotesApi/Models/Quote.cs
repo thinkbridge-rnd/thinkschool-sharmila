@@ -23,12 +23,20 @@ public class Quote
         Author = author;
         Text = text;
         OwnerId = ownerId;
+        CreatedAt = DateTime.UtcNow;
     }
 
     public int Id { get; private set; }
     public string Author { get; private set; } = string.Empty;
     public string Text { get; private set; } = string.Empty;
     public bool IsDeleted { get; private set; }
+
+    /// <summary>
+    /// When the quote was created, in UTC. Set once in the constructor and never changed,
+    /// like Text and Author. Used to find each author's most recent quote.
+    /// Quotes that existed before this column was added get the migration time (see QuotesDbContext).
+    /// </summary>
+    public DateTime CreatedAt { get; private set; }
 
     /// <summary>
     /// Who created the quote, as UserKey.From gives it ("local:1" or "entra:{oid}").

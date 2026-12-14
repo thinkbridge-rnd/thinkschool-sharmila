@@ -72,6 +72,12 @@ public class QuotesDbContext : DbContext
             // Nullable: quotes created before this piece have no owner.
             entity.Property(q => q.OwnerId)
                 .HasMaxLength(Quote.MaxOwnerIdLength);
+
+            // New quotes always set CreatedAt in the constructor. The database default is only
+            // used for rows that already existed when the column was added, so they get the
+            // migration time instead of 0001-01-01.
+            entity.Property(q => q.CreatedAt)
+                .HasDefaultValueSql("SYSUTCDATETIME()");
         });
 
         modelBuilder.Entity<Collection>(entity =>
