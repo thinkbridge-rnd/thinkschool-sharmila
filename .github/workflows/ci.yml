@@ -1,0 +1,36 @@
+# Runs the Day 3 Quotes API tests (unit + integration) on every push and pull request.
+# Only the final Day 3 version (piece-3) is built and tested here; older pieces are left alone.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    env:
+      SOLUTION: week-1/day-3/piece-3/QuotesApi.slnx
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore packages
+        run: dotnet restore "$SOLUTION"
+
+      - name: Build
+        run: dotnet build "$SOLUTION" --no-restore --configuration Release
+
+      # The tests create their own temporary database and a random signing key,
+      # and fake Entra ID locally, so CI needs no secrets and no internet login.
+      - name: Run tests
+        run: dotnet test "$SOLUTION" --no-build --configuration Release --logger "console;verbosity=normal"
