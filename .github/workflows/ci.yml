@@ -1,5 +1,6 @@
-# Runs the Day 3 Quotes API tests (unit + integration) on every push and pull request.
-# Only the final Day 3 version (piece-3) is built and tested here; older pieces are left alone.
+# 
+# # Only the final Day 3 version (piece-5) is built and tested here; older pieces are left alone.
+
 name: CI
 
 on:
@@ -13,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      SOLUTION: week-1/day-3/piece-3/QuotesApi.slnx
+      SOLUTION: week-1/day-3/piece-5/QuotesApi.slnx
 
     steps:
       - name: Check out the code
