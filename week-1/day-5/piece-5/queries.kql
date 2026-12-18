@@ -1,0 +1,21 @@
+// Day 5 piece 5: request count and latency per endpoint of the deployed Quotes API.
+// Run hit-endpoints.ps1 first, then wait 2-5 minutes for the data to arrive.
+
+// 1. The query from the assignment.
+//    Where: Azure portal > Application Insights (appi-quotes-api) > Logs.
+//    count_ = calls in the last 30 minutes
+//    p50    = median duration in ms (half of the calls were faster)
+//    p99    = duration in ms that only 1% of the calls were slower than
+//    The slowest endpoints (highest p99) are at the top.
+requests
+| where timestamp > ago(30m)
+| summarize count(), p50=percentile(duration, 50), p99=percentile(duration, 99) by name
+| order by p99 desc
+
+// 2. The same query saved as the function EndpointLatency (created by infra/log-functions.bicep).
+//    Where: Azure portal > Log Analytics workspace (log-quotes-api) > Logs.
+//    The workspace holds the same data, but in the table AppRequests (Name, DurationMs, TimeGenerated).
+EndpointLatency
+
+// 3. The function with another time window.
+EndpointLatency(2h)
