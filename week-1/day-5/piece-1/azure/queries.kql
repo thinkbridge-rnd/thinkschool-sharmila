@@ -1,0 +1,59 @@
+// Day 4 piece 6: KQL queries for the Quotes API in App Insights.
+// Azure portal > Application Insights (appi-quotes-api) > Logs. Run one query at a time.
+// Data shows up 2-5 minutes after the request.
+
+// 1. Everything one user did in the last 15 minutes, in order (the query from the assignment).
+//    UserId is "local:{user id}" for our own users and "entra:{object id}" for Entra users.
+traces
+| where timestamp > ago(15m)
+| where customDimensions.UserId == "local:1"
+| order by timestamp asc
+
+// 2. Which requests reached App Insights, and how fast they were.
+//    Also shows the exact name of the create-quote request that the alert filters on.
+requests
+| where timestamp > ago(1h)
+| summarize count = count(), avg_ms = avg(duration), p95_ms = percentile(duration, 95) by name, resultCode
+| order by count desc
+
+// 3. What the alert looks at: average duration of POST /api/quotes per 5 minutes.
+requests
+| where timestamp > ago(1h)
+| where name in ("POST /api/quotes", "POST /api/quotes/")
+| summarize avg_ms = avg(duration), count = count() by bin(timestamp, 5m)
+| order by timestamp asc
+
+// 4. One request end to end: the request, its SQL calls and its log lines share one operation_Id
+//    (the same TraceId that is in the console logs). Paste a TraceId from the console here.
+union requests, dependencies, traces
+| where operation_Id == "PASTE-A-TRACE-ID-HERE"
+| project timestamp, itemType, name, message, duration, customDimensions
+| order by timestamp asc
+
+// ---------- Day 5 piece 1 (bonus): find slow endpoints like the N+1 one ----------
+
+// 5. Slow endpoints: every endpoint whose p95 is over 1 second in the last 24 hours.
+//    p95 = 95% of calls were faster than this, so one random slow call does not count.
+requests
+| where timestamp > ago(24h)
+| summarize calls = count(), avg_ms = avg(duration), p95_ms = percentile(duration, 95) by name
+| where p95_ms > 1000
+| order by p95_ms desc
+
+// 6. N+1 suspects: endpoints that run many SQL queries per request.
+//    Each request's SQL calls share its operation_Id (the trace id), so count them per request.
+//    operation_Name is usually empty on dependency rows, so the endpoint name is taken
+//    from the matching row in the requests table (join on operation_Id).
+//    A normal endpoint runs 1-3 queries; the N+1 one ran 31 (each counted once per SQL span).
+dependencies
+| where timestamp > ago(24h)
+| where type == "SQL"
+| summarize sql_calls = count() by operation_Id
+| join kind=inner (
+    requests
+    | where timestamp > ago(24h)
+    | project operation_Id, name
+  ) on operation_Id
+| summarize requests = count(), avg_sql_calls = avg(sql_calls), max_sql_calls = max(sql_calls) by name
+| where avg_sql_calls > 10
+| order by avg_sql_calls desc

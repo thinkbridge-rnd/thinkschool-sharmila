@@ -1,0 +1,257 @@
+// Day 5 piece 4: every Azure resource the Quotes API needs, all in one resource group.
+//
+//   Log Analytics workspace     <- container logs (the Serilog console output)
+//   Container Registry (ACR)    <- azd pushes the API image here
+//   Managed identity            <- lets the Container App pull from ACR without a password
+//   SQL Server + database       <- the app's database (EF Core migrations run at startup)
+//   Container Apps environment  <- the shared "cluster" the app runs in
+//   Container App               <- the API itself, with a public https URL
+//
+// Day 5 piece 5: the app also gets the connection string of the EXISTING App Insights resource
+// (appi-quotes-api, made on Day 4) as the APPLICATIONINSIGHTS_CONNECTION_STRING environment variable,
+// so its OpenTelemetry traces, logs and metrics land in Azure.
+
+param location string
+param tags object
+param resourceToken string
+
+@description('SQL Server admin login name (not a secret).')
+param sqlAdminLogin string = 'quotesadmin'
+
+@secure()
+param sqlAdminPassword string
+
+@secure()
+param jwtSigningKey string
+
+@description('Use the Azure SQL Database free offer (one free database per subscription).')
+param useSqlFreeOffer bool = true
+
+// A free subscription can have only ONE Container Apps environment in total.
+// When these two are set, the app joins that existing environment instead of creating a new one.
+// The app must be in the same region as the environment, so AZURE_LOCATION must be that region.
+@description('Name of an existing Container Apps environment to reuse. Empty = create a new one.')
+param existingEnvironmentName string = ''
+
+@description('Resource group of the existing Container Apps environment.')
+param existingEnvironmentResourceGroup string = ''
+
+// Secure: the connection string contains the instrumentation key, so it is treated like a secret
+// (not shown in the deployment history in the portal).
+@secure()
+@description('Connection string of the Application Insights resource the app sends telemetry to.')
+param appInsightsConnectionString string
+
+var useExistingEnvironment = !empty(existingEnvironmentName)
+
+// ---------- Logs ----------
+// Only needed for a new environment; an existing environment already has its own logs.
+resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = if (!useExistingEnvironment) {
+  name: 'log-${resourceToken}'
+  location: location
+  tags: tags
+  properties: {
+    sku: {
+      name: 'PerGB2018'
+    }
+    retentionInDays: 30
+  }
+}
+
+// ---------- Container Registry ----------
+// Registry names allow only letters and digits, no "-".
+resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
+  name: 'cr${resourceToken}'
+  location: location
+  tags: tags
+  sku: {
+    name: 'Basic'
+  }
+  properties: {
+    // No admin user name/password: the app pulls with its managed identity instead.
+    adminUserEnabled: false
+  }
+}
+
+// ---------- Identity used by the app to pull its image ----------
+resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-${resourceToken}'
+  location: location
+  tags: tags
+}
+
+// Built-in role "AcrPull" = can download images from the registry, nothing more.
+var acrPullRoleId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
+
+resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(registry.id, identity.id, acrPullRoleId)
+  scope: registry
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleId)
+    principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// ---------- SQL Server + database ----------
+resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
+  name: 'sql-${resourceToken}'
+  location: location
+  tags: tags
+  properties: {
+    administratorLogin: sqlAdminLogin
+    administratorLoginPassword: sqlAdminPassword
+    minimalTlsVersion: '1.2'
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+// The special 0.0.0.0 - 0.0.0.0 rule means "allow connections from Azure services",
+// which includes the Container App. Your own PC is NOT allowed by this rule.
+resource allowAzureServices 'Microsoft.Sql/servers/firewallRules@2023-08-01-preview' = {
+  parent: sqlServer
+  name: 'AllowAllWindowsAzureIps'
+  properties: {
+    startIpAddress: '0.0.0.0'
+    endIpAddress: '0.0.0.0'
+  }
+}
+
+// Serverless database: it pauses when idle, so the first request after a pause is slow
+// (about a minute) while it wakes up. With the free offer it pauses instead of charging
+// money when the monthly free amount is used up.
+resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
+  parent: sqlServer
+  name: 'quotes'
+  location: location
+  tags: tags
+  sku: {
+    name: 'GP_S_Gen5_2'
+    tier: 'GeneralPurpose'
+  }
+  properties: {
+    useFreeLimit: useSqlFreeOffer
+    freeLimitExhaustionBehavior: useSqlFreeOffer ? 'AutoPause' : null
+    autoPauseDelay: 60
+    minCapacity: json('0.5')
+    maxSizeBytes: 34359738368 // 32 GB, the free offer limit
+  }
+}
+
+// Connect Timeout=60: a paused serverless database needs time to wake up. With the default
+// 15 seconds, the migrations at startup could time out and the container would restart.
+var sqlConnectionString = 'Server=tcp:${sqlServer.properties.fullyQualifiedDomainName},1433;Database=${sqlDatabase.name};User ID=${sqlAdminLogin};Password=${sqlAdminPassword};Encrypt=True;TrustServerCertificate=False;Connect Timeout=60;'
+
+// ---------- Container Apps environment ----------
+resource containerAppsEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' = if (!useExistingEnvironment) {
+  name: 'cae-${resourceToken}'
+  location: location
+  tags: tags
+  properties: {
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: logs!.properties.customerId
+        sharedKey: logs!.listKeys().primarySharedKey
+      }
+    }
+  }
+}
+
+// The id of the environment the app runs in: the existing one, or the new one above.
+var environmentId = useExistingEnvironment
+  ? resourceId(existingEnvironmentResourceGroup, 'Microsoft.App/managedEnvironments', existingEnvironmentName)
+  : containerAppsEnvironment!.id
+
+// ---------- The API ----------
+resource api 'Microsoft.App/containerApps@2024-03-01' = {
+  name: 'ca-quotes-${resourceToken}'
+  location: location
+  // azd-service-name must match the service name in azure.yaml ("api").
+  tags: union(tags, { 'azd-service-name': 'api' })
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${identity.id}': {}
+    }
+  }
+  properties: {
+    managedEnvironmentId: environmentId
+    configuration: {
+      ingress: {
+        external: true
+        // The .NET base image makes the app listen on 8080 (ASPNETCORE_HTTP_PORTS=8080).
+        targetPort: 8080
+        transport: 'auto'
+      }
+      registries: [
+        {
+          server: registry.properties.loginServer
+          identity: identity.id
+        }
+      ]
+      // Secrets are stored in the Container App and handed to the container as
+      // environment variables below. They are never in the image or in git.
+      secrets: [
+        {
+          name: 'sql-connection-string'
+          value: sqlConnectionString
+        }
+        {
+          name: 'jwt-signing-key'
+          value: jwtSigningKey
+        }
+        {
+          name: 'appinsights-connection-string'
+          value: appInsightsConnectionString
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'api'
+          // Placeholder image for the very first "azd provision"; "azd deploy" replaces it
+          // with the real QuotesApi image from the registry.
+          image: 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+          resources: {
+            cpu: json('0.5')
+            memory: '1Gi'
+          }
+          env: [
+            // "__" stands for ":" -> ConnectionStrings:Quotes and Jwt:SigningKey,
+            // the same names run-container.ps1 uses locally.
+            {
+              name: 'ConnectionStrings__Quotes'
+              secretRef: 'sql-connection-string'
+            }
+            {
+              name: 'Jwt__SigningKey'
+              secretRef: 'jwt-signing-key'
+            }
+            // The standard name. AzureMonitorSetup.GetConnectionString reads it, and then
+            // Program.cs turns on UseAzureMonitor (traces, logs and metrics to App Insights).
+            {
+              name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+              secretRef: 'appinsights-connection-string'
+            }
+          ]
+        }
+      ]
+      scale: {
+        // 0 = no cost while nobody calls the API; the first request after idle is slower.
+        minReplicas: 0
+        maxReplicas: 1
+      }
+    }
+  }
+  dependsOn: [
+    // The app can only pull its image after it has the AcrPull role.
+    acrPull
+    allowAzureServices
+  ]
+}
+
+output registryLoginServer string = registry.properties.loginServer
+output apiName string = api.name
+output apiUri string = 'https://${api.properties.configuration.ingress.fqdn}'
