@@ -216,6 +216,7 @@ using (var scope = app.Services.CreateScope())
 app.MapAuthEndpoints();
 app.MapQuoteEndpoints();
 app.MapCollectionEndpoints();
+app.MapAuthorEndpoints();   // Slow endpoint for the performance exercise (N+1 + missing index).
 
 // No RequireAuthorization: a health probe (curl, Docker, Azure Container Apps) sends no token.
 // The response is only the overall status text, no error details or connection strings.
