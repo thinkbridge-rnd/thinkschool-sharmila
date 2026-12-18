@@ -25,6 +25,12 @@
     },
     "appInsightsResourceGroup": {
       "value": "${APPLICATIONINSIGHTS_RESOURCE_GROUP}"
+    },
+    "seedUserEmail": {
+      "value": "${SEED_USER_EMAIL}"
+    },
+    "seedUserPassword": {
+      "value": "${SEED_USER_PASSWORD}"
     }
   }
 }

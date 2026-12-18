@@ -116,6 +116,8 @@ builder.Services.AddHealthChecks()
 //   4. appsettings.json             the defaults
 // Key Vault (added above when KeyVault:VaultUri is set) is added last, so its secrets win over all of these.
 // Jwt and Entra are bound in AddJwtAuthentication, with validation at startup.
+// SeedUser (Day 5 piece 7): in Azure it comes from environment variables (SeedUser__Email,
+// SeedUser__Password, SeedUser__Enabled), so the smoke test has a user to log in with.
 builder.Services.Configure<SeedUserOptions>(builder.Configuration.GetSection(SeedUserOptions.SectionName));
 
 builder.Services.AddInfrastructure(builder.Configuration);
