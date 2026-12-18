@@ -54,7 +54,8 @@ namespace QuotesApi.Migrations
 
                     b.Property<string>("Author")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
@@ -73,6 +74,12 @@ namespace QuotesApi.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Author", "CreatedAt")
+                        .HasDatabaseName("IX_Quotes_Author_CreatedAt")
+                        .HasFilter("[IsDeleted] = 0");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Author", "CreatedAt"), new[] { "Text" });
 
                     b.ToTable("Quotes");
                 });
