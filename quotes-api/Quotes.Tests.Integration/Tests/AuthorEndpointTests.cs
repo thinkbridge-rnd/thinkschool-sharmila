@@ -5,8 +5,8 @@ using QuotesApi.Contracts;
 namespace Quotes.Tests.Integration.Tests;
 
 /// <summary>
-/// GET /api/authors/summary-slow through the real pipeline.
-/// The endpoint is slow on purpose (performance exercise), but its answer must still be correct.
+/// GET /api/authors/summary through the real pipeline
+/// It must return the same answer as the old slow version, now with one query.
 /// </summary>
 [Collection(SqlServerCollection.Name)]
 public class AuthorEndpointTests : IntegrationTestBase
@@ -14,10 +14,10 @@ public class AuthorEndpointTests : IntegrationTestBase
     public AuthorEndpointTests(SqlServerFixture sqlServer) : base(sqlServer) { }
 
     [Fact]
-    public async Task GetSummarySlow_EmptyDatabase_Returns200WithEmptyList()
+    public async Task GetSummary_EmptyDatabase_Returns200WithEmptyList()
     {
         // Act: reading is open, so no token is needed.
-        var response = await Client.GetAsync("/api/authors/summary-slow");
+        var response = await Client.GetAsync("/api/authors/summary");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -26,7 +26,7 @@ public class AuthorEndpointTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task GetSummarySlow_WithQuotes_ReturnsCountPerAuthor()
+    public async Task GetSummary_WithQuotes_ReturnsCountPerAuthor()
     {
         // Arrange: two quotes by Seneca, one by Marcus Aurelius.
         await SignInAsync(Client, OwnerEmail);
@@ -35,7 +35,7 @@ public class AuthorEndpointTests : IntegrationTestBase
         await CreateQuoteAsync(Client, author: "Marcus Aurelius", text: "The only Marcus quote");
 
         // Act
-        var response = await Client.GetAsync("/api/authors/summary-slow");
+        var response = await Client.GetAsync("/api/authors/summary");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);

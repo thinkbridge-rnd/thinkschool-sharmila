@@ -76,8 +76,23 @@ public class QuotesDbContext : DbContext
             // New quotes always set CreatedAt in the constructor. The database default is only
             // used for rows that already existed when the column was added, so they get the
             // migration time instead of 0001-01-01.
-            entity.Property(q => q.CreatedAt)
+                        entity.Property(q => q.CreatedAt)
                 .HasDefaultValueSql("SYSUTCDATETIME()");
+
+            // Author is limited to 200 characters by Quote.Create. It was nvarchar(max), which
+            // SQL Server cannot use as an index key, so it gets a real length here.
+            entity.Property(q => q.Author)
+                .IsRequired()
+                .HasMaxLength(Quote.MaxAuthorLength);
+
+            // Finds one author's quotes without scanning the table, already sorted by CreatedAt.
+            // Filtered to IsDeleted = 0 because the query filter always adds that condition.
+            // INCLUDE Text: the latest quote's text is read from the index, no Key Lookup.
+            entity.HasIndex(q => new { q.Author, q.CreatedAt })
+                .HasDatabaseName("IX_Quotes_Author_CreatedAt")
+                .HasFilter("[IsDeleted] = 0")
+                .IncludeProperties(q => q.Text);
+        
         });
 
         modelBuilder.Entity<Collection>(entity =>

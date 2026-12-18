@@ -11,39 +11,27 @@ public static class AuthorEndpointsExtensions
         var group = app.MapGroup("/api/authors");
 
         // Reading is open to everyone, like GET /api/quotes.
-        group.MapGet("/summary-slow", GetSummarySlowAsync);
+        group.MapGet("/summary", GetSummaryAsync);
 
         return app;
     }
 
-    // DELIBERATELY SLOW - performance exercise (profile a slow endpoint). Do not copy this pattern.
-    // Problem 1 (N+1): one query gets the list of authors, then one more query runs per author.
-    //   500 authors = 501 database round trips for one request.
-    // Problem 2 (missing index): Quotes.Author has no index, so every per-author query
-    //   has to scan the whole Quotes table to find that author's rows.
-    private static async Task<IResult> GetSummarySlowAsync(QuotesDbContext db, CancellationToken ct)
+    // Fixed version of the old /summary-slow endpoint.
+    // Before: one query for the authors, then one query per author in a loop (N+1, 517 queries).
+    // Now: ONE query. SQL Server groups by Author, counts the quotes and finds the latest one.
+    // A projection is used (not Include) because Author is a column, not a related table,
+    // and it reads only the columns the response needs. No tracking is needed for a projection.
+    // The IX_Quotes_Author_CreatedAt index lets SQL Server read each author's rows in order.
+    private static async Task<IResult> GetSummaryAsync(QuotesDbContext db, CancellationToken ct)
     {
-        // Query 1: all distinct author names.
-        var authors = await db.Quotes
-            .AsNoTracking()
-            .Select(q => q.Author)
-            .Distinct()
+        var summaries = await db.Quotes
+            .GroupBy(q => q.Author)
+            .Select(g => new AuthorSummaryResponse(
+                g.Key,
+                g.Count(),
+                g.OrderByDescending(q => q.CreatedAt).Select(q => q.Text).FirstOrDefault(),
+                g.Max(q => (DateTime?)q.CreatedAt)))
             .ToListAsync(ct);
-
-        var summaries = new List<AuthorSummaryResponse>();
-
-        // Queries 2..N+1: one query per author inside a loop (this is the N+1).
-        foreach (var author in authors)
-        {
-            var quotes = await db.Quotes
-                .AsNoTracking()
-                .Where(q => q.Author == author)
-                .OrderByDescending(q => q.CreatedAt)
-                .ToListAsync(ct);
-
-            var latest = quotes.FirstOrDefault();
-            summaries.Add(new AuthorSummaryResponse(author, quotes.Count, latest?.Text, latest?.CreatedAt));
-        }
 
         return Results.Ok(summaries);
     }
