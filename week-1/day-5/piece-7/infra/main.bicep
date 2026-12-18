@@ -39,6 +39,16 @@ param appInsightsName string
 @description('Resource group of the existing Application Insights resource.')
 param appInsightsResourceGroup string
 
+// Day 5 piece 7: the user the smoke test logs in with. The deployed API has no sign-up endpoint,
+// so DevUserSeeder creates this user at startup (only because SeedUser__Enabled is set to true).
+// Both empty (the default) = no user is seeded, exactly like before this piece.
+@description('Email of the smoke-test user. Empty = no user is seeded.')
+param seedUserEmail string = ''
+
+@secure()
+@description('Password of the smoke-test user. Empty = no user is seeded.')
+param seedUserPassword string = ''
+
 resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
   name: appInsightsName
   scope: resourceGroup(appInsightsResourceGroup)
@@ -72,6 +82,8 @@ module resources 'resources.bicep' = {
     existingEnvironmentResourceGroup: existingEnvironmentResourceGroup
     // Read from the existing resource at deploy time; it is never written in a file.
     appInsightsConnectionString: appInsights.properties.ConnectionString
+    seedUserEmail: seedUserEmail
+    seedUserPassword: seedUserPassword
   }
 }
 

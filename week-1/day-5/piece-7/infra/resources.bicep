@@ -42,7 +42,41 @@ param existingEnvironmentResourceGroup string = ''
 @description('Connection string of the Application Insights resource the app sends telemetry to.')
 param appInsightsConnectionString string
 
+// Day 5 piece 7: the smoke-test user (see main.bicep). Both must be set, or nothing is seeded.
+param seedUserEmail string = ''
+
+@secure()
+param seedUserPassword string = ''
+
 var useExistingEnvironment = !empty(existingEnvironmentName)
+
+// A Container App secret cannot have an empty value, so the seed secret and its three
+// environment variables are only added when both values are set.
+var seedUser = !empty(seedUserEmail) && !empty(seedUserPassword)
+
+var seedUserSecrets = seedUser ? [
+  {
+    name: 'seed-user-password'
+    value: seedUserPassword
+  }
+] : []
+
+var seedUserEnv = seedUser ? [
+  // "__" stands for ":" -> SeedUser:Email, SeedUser:Password, SeedUser:Enabled.
+  {
+    name: 'SeedUser__Email'
+    value: seedUserEmail
+  }
+  {
+    name: 'SeedUser__Password'
+    secretRef: 'seed-user-password'
+  }
+  // Outside Development the seeder does nothing unless this is true.
+  {
+    name: 'SeedUser__Enabled'
+    value: 'true'
+  }
+] : []
 
 // ---------- Logs ----------
 // Only needed for a new environment; an existing environment already has its own logs.
@@ -192,7 +226,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
       ]
       // Secrets are stored in the Container App and handed to the container as
       // environment variables below. They are never in the image or in git.
-      secrets: [
+      secrets: concat([
         {
           name: 'sql-connection-string'
           value: sqlConnectionString
@@ -205,7 +239,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
           name: 'appinsights-connection-string'
           value: appInsightsConnectionString
         }
-      ]
+      ], seedUserSecrets)
     }
     template: {
       containers: [
@@ -218,7 +252,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('0.5')
             memory: '1Gi'
           }
-          env: [
+          env: concat([
             // "__" stands for ":" -> ConnectionStrings:Quotes and Jwt:SigningKey,
             // the same names run-container.ps1 uses locally.
             {
@@ -235,7 +269,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
               name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
               secretRef: 'appinsights-connection-string'
             }
-          ]
+          ], seedUserEnv)
         }
       ]
       scale: {

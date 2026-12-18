@@ -1,54 +1,56 @@
-# Day 5 piece 6: Polly resilience for HTTP calls - commands used
+# Day 5 piece 7: smoke test of the deployed API - commands used
 
-All commands were run in PowerShell, in the folder `week-1/day-5/piece-6`.
+All commands were run in PowerShell, in the folder `week-1/day-5/piece-7`.
 
-## What changed from piece 5
+## What changed from piece 6
 
-- The only call this API makes to another service is the Entra ID metadata and key download
-  (`https://login.microsoftonline.com/{tenant}/v2.0/.well-known/openid-configuration` and the keys
-  it lists). The JwtBearer handler makes it when an Entra token arrives.
-- New package `Microsoft.Extensions.Http.Resilience` (built on Polly v8).
-- `QuotesApi/Resilience/EntraMetadataResilience.cs` registers the named HttpClient `entra-metadata`
-  with `AddResilienceHandler("default", ...)`:
-  total timeout 10 s, 3 retries with exponential backoff and jitter, circuit breaker
-  (opens at 50% failures over 30 s, at least 5 calls, stays open 30 s), 3 s timeout per try.
-  Every retry, timeout and circuit change is logged.
-- `AuthExtensions` gives this client to the Entra scheme as `Backchannel`, so the download uses it.
-- Unit tests in `Quotes.Tests.Unit/Resilience/EntraMetadataResilienceTests.cs`.
-
-## Add the package
-
-```powershell
-dotnet add QuotesApi package Microsoft.Extensions.Http.Resilience
-```
+- The live app was still running piece-5 code (piece 6 was never deployed), so this piece
+  deploys the latest code first.
+- The deployed API had no user, because `DevUserSeeder` only ran in Development and Azure runs
+  as Production. So login, refresh, logout and every write endpoint could not be tested live.
+  - New setting `SeedUser:Enabled`. Outside Development the seeder creates the user only when it
+    is `true`. It is `false` by default, so nothing changes for a deployment that does not set it.
+  - `infra/`: new optional parameters `seedUserEmail` and `seedUserPassword`. When both are set,
+    the Container App gets the secret `seed-user-password` and the environment variables
+    `SeedUser__Email`, `SeedUser__Password`, `SeedUser__Enabled=true`.
+  - Tests in `QuotesApi.Tests/DevUserSeederTests.cs` for Enabled = true and false.
+- `smoke-test.ps1` calls every endpoint on the live URL with the expected status code and writes
+  `smoke-test-results.md`.
 
 ## Check the code
 
 ```powershell
 dotnet build
-dotnet test Quotes.Tests.Unit --filter "FullyQualifiedName~Resilience"
+dotnet test QuotesApi.Tests --filter "FullyQualifiedName~DevUserSeeder"
 dotnet test
 ```
 
-## See the retries happen (manual check)
+## Set the smoke-test user and deploy
 
-Terminal 1, start the API with a wrong Entra address:
+The `.azure` folder was copied from piece 5, so azd uses the same environment (quotes-dev).
+Use a long random password; it is stored in `.azure/quotes-dev/.env`, which is in `.gitignore`.
 
 ```powershell
-$env:ASPNETCORE_ENVIRONMENT = "Development"
-$env:Entra__Instance = "https://login.microsoftonline.invalid/"
-dotnet run --project QuotesApi
+azd env set SEED_USER_EMAIL "smoke@quotes.test"
+azd env set SEED_USER_PASSWORD "<long random password>"
+azd provision --preview
+azd up
 ```
 
-Terminal 2:
+## Run the smoke test
 
 ```powershell
-.\resilience-demo.ps1
+.\smoke-test.ps1
 ```
 
-Terminal 1 shows `Retry 1 of 3`, `Retry 2 of 3`, `Retry 3 of 3`, then the JwtBearer error, and the
-call gets 401. Afterwards remove the wrong address:
+The script reads the URL, email and password from azd. It prints PASS/FAIL for every call and
+writes `smoke-test-results.md`. Exit code 1 means at least one call failed.
 
-```powershell
-Remove-Item Env:Entra__Instance
+Note: the step "Delete someone else's quote" expects 403. If authorization were broken it would
+really (soft) delete that quote, which is exactly what the smoke test is there to catch.
+
+## Check the traces of the smoke run in App Insights
+
+```kusto
+EndpointLatency
 ```
