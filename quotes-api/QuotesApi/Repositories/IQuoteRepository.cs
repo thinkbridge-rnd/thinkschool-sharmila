@@ -2,11 +2,11 @@ using QuotesApi.Models;
 
 namespace QuotesApi.Repositories;
 
+// The WRITE side of quotes (and the "does this quote exist / who owns it?" checks).
+// The quote list and the quote details screens do not use this repository any more:
+// they read through the query handlers in Features/Quotes/Queries (CQRS-lite).
 public interface IQuoteRepository
 {
-    Task<(IReadOnlyList<Quote> Items, int TotalCount)> GetPageAsync(
-        int page, int size, CancellationToken ct);
-
     Task<Quote?> GetByIdAsync(int id, CancellationToken ct);
 
     // Many quotes in ONE database query (WHERE Id IN (...)). Ids that do not exist,

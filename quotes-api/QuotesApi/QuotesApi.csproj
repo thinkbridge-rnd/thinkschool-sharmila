@@ -32,6 +32,9 @@
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" Version="1.6.0" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
+    <!-- Week 2 day 6 piece 1 (CQRS-lite): sends each command/query to its one handler.
+         Version 12.x is free (Apache 2.0). Version 13 and later need a licence key. -->
+    <PackageReference Include="MediatR" Version="12.5.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <!-- Day 5 piece 6: retry, circuit breaker and timeout for outgoing HttpClient calls.
          Built on top of Polly v8 (Polly.Core and Polly.Extensions come with it). -->
