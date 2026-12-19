@@ -123,6 +123,10 @@ builder.Services.Configure<SeedUserOptions>(builder.Configuration.GetSection(See
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddJwtAuthentication(builder.Configuration);
 
+// CQRS-lite (Week 2 day 6 piece 1): MediatR finds every IRequestHandler in this project
+// (Features/Quotes/Commands and Features/Quotes/Queries) and registers it in DI.
+// An endpoint then only calls ISender.Send(command or query); MediatR runs the matching handler.
+builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblyContaining<Program>());
 // AUTHORIZATION: "can they do this?" (authentication above only answers "who are they?").
 // Endpoints ask for these policies by name; the rules live only here.
 builder.Services.AddAuthorization(options =>

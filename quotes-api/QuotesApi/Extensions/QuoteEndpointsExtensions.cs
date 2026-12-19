@@ -1,12 +1,22 @@
 using System.Security.Claims;
+using MediatR;
 using QuotesApi.Auth;
 using QuotesApi.Contracts;
-using QuotesApi.Models;
-using QuotesApi.Repositories;
+using QuotesApi.Features.Quotes.Commands;
+using QuotesApi.Features.Quotes.Queries;
 using QuotesApi.Validation;
 
 namespace QuotesApi.Extensions;
 
+/// <summary>
+/// /api/quotes, split into two paths (CQRS-lite):
+/// - WRITE (POST, DELETE): sends a command. The command handler uses the Quote domain model,
+///   so its rules (Quote.Create, soft delete) still decide what is allowed.
+/// - READ  (GET): sends a query. The query handler skips the domain model and reads straight
+///   from the database into a DTO shaped for the screen (QuoteListItem, QuoteDetails).
+/// The endpoints only translate HTTP into a command/query and the answer back into HTTP.
+/// ISender comes from MediatR; it finds the one handler for each command/query.
+/// </summary>
 public static class QuoteEndpointsExtensions
 {
     public static IEndpointRouteBuilder MapQuoteEndpoints(this IEndpointRouteBuilder app)
@@ -27,11 +37,13 @@ public static class QuoteEndpointsExtensions
         return app;
     }
 
+    // ---------- READ side (queries) ----------
+
     // page and size are nullable, so a missing ?page= or ?size= is not a binding failure.
     // They are not "= 1" defaults because C# requires optional parameters to come last,
     // and the rule is that the CancellationToken is always the last parameter.
     private static async Task<IResult> GetQuotesAsync(
-        IQuoteRepository repo,
+        ISender sender,
         int? page,
         int? size,
         CancellationToken ct)
@@ -44,14 +56,22 @@ public static class QuoteEndpointsExtensions
         if (errors.Count > 0)
             return Results.ValidationProblem(errors);
 
-        var (items, totalCount) = await repo.GetPageAsync(pageNumber, pageSize, ct);
+        var result = await sender.Send(new GetQuotesQuery(pageNumber, pageSize), ct);
 
-        var responses = items.Select(QuoteResponse.From).ToList();
-
-        return Results.Ok(new PagedResult<QuoteResponse>(responses, pageNumber, pageSize, totalCount));
+        return Results.Ok(result);
     }
 
-    // The rules are no longer checked here: Quote.Create owns them.
+    private static async Task<IResult> GetQuoteByIdAsync(
+        int id, ISender sender, CancellationToken ct)
+    {
+        var quote = await sender.Send(new GetQuoteByIdQuery(id), ct);
+
+        return quote is null ? QuoteNotFound(id) : Results.Ok(quote);
+    }
+
+    // ---------- WRITE side (commands) ----------
+
+    // The rules are not checked here: Quote.Create (called by the command handler) owns them.
     // The endpoint only translates a DomainError into the same 400 shape as before.
     // ClaimsPrincipal is the signed-in user; minimal APIs fill it in from HttpContext.User.
     // The owner comes from the TOKEN, never from the request body, so nobody can create a
@@ -59,7 +79,7 @@ public static class QuoteEndpointsExtensions
     private static async Task<IResult> CreateQuoteAsync(
         CreateQuoteRequest request,
         ClaimsPrincipal user,
-        IQuoteRepository repo,
+        ISender sender,
         CancellationToken ct)
     {
         // The policy already let only signed-in users through, so this is a safety net
@@ -68,24 +88,16 @@ public static class QuoteEndpointsExtensions
         if (ownerId is null)
             return Results.Forbid();
 
-        var result = Quote.Create(request.Author, request.Text, ownerId);
+        var result = await sender.Send(new CreateQuoteCommand(request.Author, request.Text, ownerId), ct);
         if (!result.IsSuccess)
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
                 [result.Error!.Field] = [result.Error.Message]
             });
 
-        var created = await repo.AddAsync(result.Value!, ct);
+        var created = result.Value!;
 
-        return Results.Created($"/api/quotes/{created.Id}", QuoteResponse.From(created));
-    }
-
-    private static async Task<IResult> GetQuoteByIdAsync(
-        int id, IQuoteRepository repo, CancellationToken ct)
-    {
-        var quote = await repo.GetByIdAsync(id, ct);
-
-        return quote is null ? QuoteNotFound(id) : Results.Ok(QuoteResponse.From(quote));
+        return Results.Created($"/api/quotes/{created.Id}", created);
     }
 
     // Soft delete: the quote is flagged, not removed. A second DELETE answers 404,
@@ -93,9 +105,9 @@ public static class QuoteEndpointsExtensions
     // "Is this your quote?" is NOT checked here: the can-delete-own-quotes policy
     // (QuoteOwnerHandler) already checked it before this method was called.
     private static async Task<IResult> DeleteQuoteAsync(
-        int id, IQuoteRepository repo, CancellationToken ct)
+        int id, ISender sender, CancellationToken ct)
     {
-        var deleted = await repo.DeleteAsync(id, ct);
+        var deleted = await sender.Send(new DeleteQuoteCommand(id), ct);
 
         return deleted ? Results.NoContent() : QuoteNotFound(id);
     }

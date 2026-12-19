@@ -15,21 +15,6 @@ public class QuoteRepository : IQuoteRepository
         _logger = logger;
     }
 
-    public async Task<(IReadOnlyList<Quote> Items, int TotalCount)> GetPageAsync(
-        int page, int size, CancellationToken ct)
-    {
-        var totalCount = await _db.Quotes.CountAsync(ct);
-
-        var items = await _db.Quotes
-            .AsNoTracking()
-            .OrderBy(q => q.Id)
-            .Skip((page - 1) * size)
-            .Take(size)
-            .ToListAsync(ct);
-
-        return (items, totalCount);
-    }
-
     public async Task<Quote?> GetByIdAsync(int id, CancellationToken ct)
     {
         return await _db.Quotes
