@@ -35,6 +35,9 @@
     <!-- Week 2 day 6 piece 1 (CQRS-lite): sends each command/query to its one handler.
          Version 12.x is free (Apache 2.0). Version 13 and later need a licence key. -->
     <PackageReference Include="MediatR" Version="12.5.0" />
+    <!-- Week 2 day 6 piece 2: Dapper runs SQL we write by hand and maps the rows to C# objects.
+         Used only for the hot quote-list read (GET /api/quotes/dapper). Free (Apache 2.0). -->
+    <PackageReference Include="Dapper" Version="2.1.66" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <!-- Day 5 piece 6: retry, circuit breaker and timeout for outgoing HttpClient calls.
          Built on top of Polly v8 (Polly.Core and Polly.Extensions come with it). -->

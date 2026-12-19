@@ -27,6 +27,10 @@ public static class QuoteEndpointsExtensions
         group.MapGet("/", GetQuotesAsync);
         group.MapGet("/{id:int}", GetQuoteByIdAsync);
 
+        // Week 2 day 6 piece 2: the SAME quote list, read with Dapper instead of EF Core,
+        // so both can be load-tested side by side. Same paging rules, same JSON.
+        group.MapGet("/dapper", GetQuotesWithDapperAsync);
+
         // Changing data asks for a POLICY by name, never for a role. The rules behind each name
         // are defined once in Program.cs. UseAuthorization checks them before the handler runs:
         // - no token / bad token           -> 401 (we don't know WHO you are)
@@ -57,6 +61,25 @@ public static class QuoteEndpointsExtensions
             return Results.ValidationProblem(errors);
 
         var result = await sender.Send(new GetQuotesQuery(pageNumber, pageSize), ct);
+
+        return Results.Ok(result);
+    }
+
+    // Same as GetQuotesAsync, but the query handler uses Dapper and hand-written SQL.
+    private static async Task<IResult> GetQuotesWithDapperAsync(
+        ISender sender,
+        int? page,
+        int? size,
+        CancellationToken ct)
+    {
+        var pageNumber = page ?? PagingValidator.DefaultPage;
+        var pageSize = size ?? PagingValidator.DefaultPageSize;
+
+        var errors = PagingValidator.Validate(pageNumber, pageSize);
+        if (errors.Count > 0)
+            return Results.ValidationProblem(errors);
+
+        var result = await sender.Send(new GetQuotesWithDapperQuery(pageNumber, pageSize), ct);
 
         return Results.Ok(result);
     }
