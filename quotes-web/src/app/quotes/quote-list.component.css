@@ -1,8 +1,19 @@
-.quote-list {
-  max-width: 720px;
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 2rem;
+  align-items: start;
+  max-width: 1100px;
   margin: 2rem auto;
   padding: 0 1rem;
   font-family: system-ui, sans-serif;
+}
+
+/* Narrow screens: detail panel goes under the list. */
+@media (max-width: 800px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
 }
 
 .search {
@@ -39,7 +50,26 @@
 
 .quote {
   border-bottom: 1px solid #e4e4e7;
-  padding: 0.75rem 0;
+}
+
+.quote-button {
+  display: block;
+  width: 100%;
+  padding: 0.75rem 0.5rem;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.quote-button:hover {
+  background: #f4f4f5;
+}
+
+.quote-button.selected {
+  background: #eef2ff;
+  box-shadow: inset 3px 0 0 #4f46e5;
 }
 
 .quote blockquote {

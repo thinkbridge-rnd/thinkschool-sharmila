@@ -4,16 +4,18 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription } from 'rxjs';
 import { QuoteService } from './quote.service';
 import { QuoteListItem } from './quote.models';
+import { QuoteDetailComponent } from './quote-detail.component';
 
 type LoadStatus = 'loading' | 'error' | 'success';
 
 /**
  * Shows one page of quotes from GET /api/quotes, with a search box and paging.
+ * Clicking a quote shows its details (GET /api/quotes/{id}) in QuoteDetailComponent.
  * Standalone: it lists what it uses in `imports`; there is no NgModule.
  */
 @Component({
   selector: 'app-quote-list',
-  imports: [DatePipe],
+  imports: [DatePipe, QuoteDetailComponent],
   templateUrl: './quote-list.component.html',
   styleUrl: './quote-list.component.css',
 })
@@ -42,6 +44,9 @@ export class QuoteListComponent {
    * not a real count, so the paging text must not show "Page 1 of 1 (0 quotes)".
    */
   readonly hasLoaded = signal(false);
+
+  /** The quote shown in the detail panel; null = nothing selected. */
+  readonly selectedId = signal<number | null>(null);
 
   // ---------- derived state: computed ----------
 
@@ -93,6 +98,14 @@ export class QuoteListComponent {
 
   onSearch(event: Event): void {
     this.searchTerm.set((event.target as HTMLInputElement).value);
+  }
+
+  select(id: number): void {
+    this.selectedId.set(id);
+  }
+
+  clearSelection(): void {
+    this.selectedId.set(null);
   }
 
   previousPage(): void {

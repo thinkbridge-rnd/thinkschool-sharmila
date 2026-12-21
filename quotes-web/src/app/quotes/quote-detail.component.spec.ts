@@ -1,0 +1,158 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { QuoteDetailComponent } from './quote-detail.component';
+import { API_BASE_URL } from '../api.config';
+import { QuoteDetails } from './quote.models';
+
+const BASE_URL = 'http://api.test';
+
+function details(id: number, text: string, collections: string[] = []): QuoteDetails {
+  // No "Z", like the real API.
+  return { id, author: `Author ${id}`, text, createdAt: '2026-12-14T20:00:00.123', collections };
+}
+
+describe('QuoteDetailComponent', () => {
+  let fixture: ComponentFixture<QuoteDetailComponent>;
+  let component: QuoteDetailComponent;
+  let http: HttpTestingController;
+
+  const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+  const url = (id: number) => `${BASE_URL}/api/quotes/${id}`;
+
+  async function selectQuote(id: number | null): Promise<void> {
+    fixture.componentRef.setInput('quoteId', id);
+    await fixture.whenStable();
+  }
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [QuoteDetailComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: API_BASE_URL, useValue: BASE_URL },
+      ],
+    }).compileComponents();
+
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(QuoteDetailComponent);
+    component = fixture.componentInstance;
+    await fixture.whenStable();
+  });
+
+  afterEach(() => http.verify());
+
+  it('shows a hint and sends no request when nothing is selected', () => {
+    expect(text()).toContain('Select a quote');
+    http.expectNone(() => true);
+  });
+
+  it('shows loading, then the quote with its collections', async () => {
+    await selectQuote(7);
+    expect(component.loading()).toBe(true);
+    expect(text()).toContain('Loading quote #7');
+
+    http.expectOne(url(7)).flush(details(7, 'Stay hungry.', ['Favourites', 'Work']));
+    await fixture.whenStable();
+
+    expect(component.loading()).toBe(false);
+    expect(text()).toContain('Stay hungry.');
+    expect(text()).toContain('Collections (2)');
+    expect(text()).toContain('Favourites');
+    expect(text()).toContain('Work');
+  });
+
+  it('shows "Not in any collection yet" when collections is empty', async () => {
+    await selectQuote(3);
+    http.expectOne(url(3)).flush(details(3, 'Alone.'));
+    await fixture.whenStable();
+    expect(text()).toContain('Collections (0)');
+    expect(text()).toContain('Not in any collection yet.');
+  });
+
+  it('shows a clear message for a 404 (unknown or deleted quote)', async () => {
+    await selectQuote(999);
+    http
+      .expectOne(url(999))
+      .flush({ title: 'Quote not found' }, { status: 404, statusText: 'Not Found' });
+    await fixture.whenStable();
+    expect(component.error()).toBe('Quote #999 was not found. It may have been deleted.');
+    expect(component.quote()).toBeNull();
+  });
+
+  it('still works after an error: the next selection loads normally', async () => {
+    await selectQuote(1);
+    http.expectOne(url(1)).error(new ProgressEvent('error'), { status: 0 });
+    await fixture.whenStable();
+    expect(text()).toContain('Cannot reach the Quotes API');
+
+    await selectQuote(2);
+    http.expectOne(url(2)).flush(details(2, 'Second'));
+    await fixture.whenStable();
+    expect(component.error()).toBeNull();
+    expect(text()).toContain('Second');
+  });
+
+  it('RACE: a late answer for an old selection never replaces the newer one', async () => {
+    await selectQuote(1);
+    const first = http.expectOne(url(1));
+
+    await selectQuote(2); // user clicks another quote before #1 has answered
+    const second = http.expectOne(url(2));
+
+    // switchMap cancelled the request for #1.
+    expect(first.cancelled).toBe(true);
+
+    second.flush(details(2, 'Quote two'));
+    await fixture.whenStable();
+    expect(component.quote()?.id).toBe(2);
+    expect(text()).toContain('Quote two');
+    expect(text()).not.toContain('Quote one');
+  });
+
+  it('clears the old quote immediately when a new one is selected', async () => {
+    await selectQuote(1);
+    http.expectOne(url(1)).flush(details(1, 'Quote one'));
+    await fixture.whenStable();
+
+    await selectQuote(2);
+    expect(component.quote()).toBeNull();
+    expect(text()).not.toContain('Quote one');
+    http.expectOne(url(2)).flush(details(2, 'Quote two'));
+    await fixture.whenStable();
+  });
+
+  it('Try again re-sends the request for the same quote after an error', async () => {
+    await selectQuote(5);
+    http.expectOne(url(5)).error(new ProgressEvent('error'), { status: 0 });
+    await fixture.whenStable();
+
+    // Selecting the same id again would NOT help: a signal set to the same value notifies nobody.
+    await selectQuote(5);
+    http.expectNone(url(5));
+
+    const tryAgain = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Try again',
+    ) as HTMLButtonElement;
+    tryAgain.click();
+    await fixture.whenStable();
+    expect(text()).toContain('Loading quote #5');
+
+    http.expectOne(url(5)).flush(details(5, 'Five'));
+    await fixture.whenStable();
+    expect(text()).toContain('Five');
+    expect(component.error()).toBeNull();
+  });
+
+  it('emits closed when Close is clicked', async () => {
+    let closed = false;
+    component.closed.subscribe(() => (closed = true));
+    await selectQuote(1);
+    http.expectOne(url(1)).flush(details(1, 'x'));
+    await fixture.whenStable();
+
+    ((fixture.nativeElement as HTMLElement).querySelector('button.close') as HTMLButtonElement).click();
+    expect(closed).toBe(true);
+  });
+});

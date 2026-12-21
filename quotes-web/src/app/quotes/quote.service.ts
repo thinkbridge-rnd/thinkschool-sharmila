@@ -2,9 +2,9 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { API_BASE_URL } from '../api.config';
-import { PagedResult, QuoteListItem } from './quote.models';
+import { PagedResult, QuoteDetails, QuoteListItem } from './quote.models';
 
-/** Talks to the quote endpoints of QuotesAPI. The component never calls HttpClient itself. */
+/** Talks to the quote endpoints of QuotesAPI. The components never call HttpClient themselves. */
 @Injectable({ providedIn: 'root' })
 export class QuoteService {
   // inject() instead of constructor parameters.
@@ -26,6 +26,16 @@ export class QuoteService {
           items: result.items.map((quote) => ({ ...quote, createdAt: asUtc(quote.createdAt) })),
         })),
       );
+  }
+
+  /**
+   * GET /api/quotes/{id}
+   * Returns 404 (ProblemDetails "Quote not found") when the id does not exist or was soft-deleted.
+   */
+  getQuote(id: number): Observable<QuoteDetails> {
+    return this.http
+      .get<QuoteDetails>(`${this.baseUrl}/api/quotes/${id}`)
+      .pipe(map((quote) => ({ ...quote, createdAt: asUtc(quote.createdAt) })));
   }
 }
 
