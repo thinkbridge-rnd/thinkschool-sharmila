@@ -165,6 +165,21 @@ describe('QuoteListComponent', () => {
     expect(component.status()).toBe('success');
   });
 
+  it('clicking a quote loads its details from GET /api/quotes/{id}', async () => {
+    await respond(page([quote(1, 'Ada', 'a'), quote(2, 'Alan', 'b')]));
+
+    ((fixture.nativeElement as HTMLElement).querySelectorAll('button.quote-button')[1] as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(component.selectedId()).toBe(2);
+
+    http
+      .expectOne(`${BASE_URL}/api/quotes/2`)
+      .flush({ id: 2, author: 'Alan', text: 'b', createdAt: '2026-12-14T20:00:00.123', collections: ['Work'] });
+    await fixture.whenStable();
+    expect(text()).toContain('Collections (1)');
+    expect(text()).toContain('Work');
+  });
+
   it('shows the paging message for a 400 from the API', async () => {
     const req = http.expectOne((r) => r.url === `${BASE_URL}/api/quotes`);
     req.flush({ title: 'One or more validation errors occurred.' }, { status: 400, statusText: 'Bad Request' });

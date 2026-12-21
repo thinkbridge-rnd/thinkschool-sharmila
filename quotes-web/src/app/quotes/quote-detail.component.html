@@ -1,0 +1,32 @@
+<aside class="quote-detail" aria-label="Quote details">
+  @if (quoteId() === null) {
+    <p class="hint">Select a quote to see its details.</p>
+  } @else if (loading()) {
+    <p class="message" role="status">Loading quote #{{ quoteId() }}…</p>
+  } @else if (error(); as message) {
+    <div class="message error" role="alert">
+      <p>{{ message }}</p>
+      <button type="button" (click)="retry()">Try again</button>
+    </div>
+  } @else if (quote(); as q) {
+    <h2>Quote #{{ q.id }}</h2>
+    <blockquote>{{ q.text }}</blockquote>
+    <p class="author">— {{ q.author }}</p>
+    <p class="meta">Added {{ q.createdAt | date: 'd MMM y, HH:mm' }}</p>
+
+    <h3>Collections ({{ collectionCount() }})</h3>
+    @if (collectionCount() === 0) {
+      <p class="hint">Not in any collection yet.</p>
+    } @else {
+      <ul class="collections">
+        @for (name of q.collections; track name) {
+          <li>{{ name }}</li>
+        }
+      </ul>
+    }
+  }
+
+  @if (quoteId() !== null) {
+    <button type="button" class="close" (click)="closed.emit()">Close</button>
+  }
+</aside>
