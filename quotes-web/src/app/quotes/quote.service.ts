@@ -1,0 +1,41 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable, map } from 'rxjs';
+import { API_BASE_URL } from '../api.config';
+import { PagedResult, QuoteListItem } from './quote.models';
+
+/** Talks to the quote endpoints of QuotesAPI. The component never calls HttpClient itself. */
+@Injectable({ providedIn: 'root' })
+export class QuoteService {
+  // inject() instead of constructor parameters.
+  private readonly http = inject(HttpClient);
+  private readonly baseUrl = inject(API_BASE_URL);
+
+  /**
+   * GET /api/quotes?page=&size=
+   * The API accepts page >= 1 and size 1..100; anything else returns 400 (ProblemDetails).
+   */
+  getQuotes(page: number, size: number): Observable<PagedResult<QuoteListItem>> {
+    const params = new HttpParams().set('page', page).set('size', size);
+
+    return this.http
+      .get<PagedResult<QuoteListItem>>(`${this.baseUrl}/api/quotes`, { params })
+      .pipe(
+        map((result) => ({
+          ...result,
+          items: result.items.map((quote) => ({ ...quote, createdAt: asUtc(quote.createdAt) })),
+        })),
+      );
+  }
+}
+
+/**
+ * The API sets CreatedAt with DateTime.UtcNow, but SQL Server's datetime2 column does not keep
+ * the "UTC" kind, so the JSON value comes back without a "Z" (e.g. "2026-12-14T05:33:22.123").
+ * The browser would read such a string as LOCAL time (5h30 off in India).
+ * Adding "Z" when there is no time zone in the string makes the browser read it as UTC.
+ */
+function asUtc(value: string): string {
+  const hasTimeZone = /(Z|[+-]\d{2}:\d{2})$/i.test(value);
+  return hasTimeZone ? value : `${value}Z`;
+}
