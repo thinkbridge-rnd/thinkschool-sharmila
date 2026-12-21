@@ -156,6 +156,13 @@ builder.Services.AddAuthorization(options =>
 // ASP.NET creates the handler from DI for each request, so constructor injection just works.
 builder.Services.AddScoped<IAuthorizationHandler, QuoteOwnerHandler>();
 
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AngularDev", policy =>
+        policy.WithOrigins("http://localhost:4200")
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
 var app = builder.Build();
 
 // CORRELATION: every log line written during one request gets the same TraceId,
@@ -177,6 +184,9 @@ app.Use(async (context, next) =>
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
+ // Must run before authentication: the browser's preflight (OPTIONS) request carries no token,
+// and it must get the CORS headers instead of a 401.
+app.UseCors("AngularDev");
 // Who is calling? (reads and checks the "Authorization: Bearer <token>" header)
 app.UseAuthentication();
 
