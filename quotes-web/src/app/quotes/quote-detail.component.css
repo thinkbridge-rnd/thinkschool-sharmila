@@ -2,14 +2,15 @@
   position: sticky;
   top: 1rem;
   padding: 1rem;
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
 }
 
 .quote-detail h2 {
   margin-top: 0;
   font-size: 1rem;
-  color: #71717a;
+  color: var(--muted);
 }
 
 .quote-detail h3 {
@@ -29,7 +30,7 @@ blockquote {
 
 .meta,
 .hint {
-  color: #71717a;
+  color: var(--muted);
   font-size: 0.9rem;
 }
 

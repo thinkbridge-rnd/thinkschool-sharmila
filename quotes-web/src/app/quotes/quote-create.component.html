@@ -1,0 +1,60 @@
+<h1>Create a quote</h1>
+
+@if (generalError(); as message) {
+  <p class="general-error" role="alert">{{ message }}</p>
+}
+
+<!-- Shown here, because switching to the sign-in view would throw away the typed quote. -->
+@if (signInExpired()) {
+  <h2>Sign in again</h2>
+  <app-sign-in (signedIn)="continueAfterSignIn()" />
+}
+
+<div class="form-card">
+  <p>Both fields are required.</p>
+
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <div class="field">
+      <label for="quote-author">Author</label>
+      <input
+        #authorInput
+        id="quote-author"
+        type="text"
+        formControlName="author"
+        autocomplete="off"
+        aria-required="true"
+        [readOnly]="submitting()"
+        [attr.aria-invalid]="authorError() ? 'true' : null"
+        [attr.aria-describedby]="authorError() ? 'quote-author-error' : null"
+      />
+      <div class="error-slot">
+        @if (authorError(); as message) {
+          <p class="field-error" id="quote-author-error">{{ message }}</p>
+        }
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="quote-text">Quote text</label>
+      <textarea
+        #textInput
+        id="quote-text"
+        rows="4"
+        formControlName="text"
+        aria-required="true"
+        [readOnly]="submitting()"
+        [attr.aria-invalid]="textError() ? 'true' : null"
+        [attr.aria-describedby]="textError() ? 'quote-text-error' : null"
+      ></textarea>
+      <div class="error-slot">
+        @if (textError(); as message) {
+          <p class="field-error" id="quote-text-error">{{ message }}</p>
+        }
+      </div>
+    </div>
+
+    <button type="submit" [attr.aria-disabled]="submitting() ? 'true' : null">Create quote</button>
+    <!-- Always in the page: screen readers announce a CHANGE inside an existing status area. -->
+    <p class="status" role="status">{{ statusMessage() }}</p>
+  </form>
+</div>

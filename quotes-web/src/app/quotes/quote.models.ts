@@ -37,3 +37,20 @@ export interface PagedResult<T> {
   size: number;
   totalCount: number;
 }
+
+/** Limits of Quote.Create in the API (Quote.MaxAuthorLength, Quote.MaxTextLength), after trimming. */
+export const MAX_AUTHOR_LENGTH = 200;
+export const MAX_TEXT_LENGTH = 1000;
+
+/** Body of POST /api/quotes. Mirrors Contracts/CreateQuoteRequest.cs. */
+export interface CreateQuoteRequest {
+  author: string;
+  text: string;
+}
+
+/** What POST /api/quotes returns with 201. Mirrors Contracts/QuoteResponse.cs (no createdAt). */
+export interface QuoteResponse {
+  id: number;
+  author: string;
+  text: string;
+}
