@@ -1,0 +1,63 @@
+<h1>Create a quote (Signal Forms)</h1>
+
+@if (generalError(); as message) {
+  <p class="general-error" role="alert">{{ message }}</p>
+}
+
+<!-- Shown here, because switching to the sign-in view would throw away the typed quote. -->
+@if (signInExpired()) {
+  <h2>Sign in again</h2>
+  <app-sign-in (signedIn)="continueAfterSignIn()" />
+}
+
+<div class="form-card">
+  <p>Both fields are required.</p>
+
+  <form novalidate (submit)="save($event)">
+    <div class="field">
+      <label for="signal-author">Author</label>
+      <input
+        id="signal-author"
+        type="text"
+        [formField]="quoteForm.author"
+        autocomplete="off"
+        aria-required="true"
+        [attr.aria-invalid]="errorOf(quoteForm.author()) ? 'true' : null"
+        [attr.aria-describedby]="errorOf(quoteForm.author()) ? 'signal-author-error' : null"
+      />
+      <div class="error-slot">
+        @if (errorOf(quoteForm.author()); as message) {
+          <p class="field-error" id="signal-author-error">{{ message }}</p>
+        }
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="signal-text">Quote text</label>
+      <textarea
+        id="signal-text"
+        rows="4"
+        [formField]="quoteForm.text"
+        aria-required="true"
+        [attr.aria-invalid]="errorOf(quoteForm.text()) ? 'true' : null"
+        [attr.aria-describedby]="errorOf(quoteForm.text()) ? 'signal-text-error' : null"
+      ></textarea>
+      <div class="error-slot">
+        @if (errorOf(quoteForm.text()); as message) {
+          <p class="field-error" id="signal-text-error">{{ message }}</p>
+        }
+      </div>
+    </div>
+
+    <button type="submit" [attr.aria-disabled]="quoteForm().submitting() ? 'true' : null">
+      Create quote
+    </button>
+    <!-- Always in the page: screen readers announce a CHANGE inside an existing status area. -->
+    <p class="status" role="status">{{ statusMessage() }}</p>
+  </form>
+
+  <p class="form-state">
+    Author: {{ stateOf(quoteForm.author()) }}<br />
+    Quote text: {{ stateOf(quoteForm.text()) }}
+  </p>
+</div>

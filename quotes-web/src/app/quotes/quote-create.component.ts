@@ -148,7 +148,7 @@ export class QuoteCreateComponent {
   }
 }
 
-function describeCreateError(error: HttpErrorResponse): string {
+export function describeCreateError(error: HttpErrorResponse): string {
   switch (error.status) {
     case 0:
       return 'Cannot reach the Quotes API. Is it running? Your text is kept.';

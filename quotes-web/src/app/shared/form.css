@@ -79,3 +79,10 @@ button[aria-disabled='true'] {
   min-height: 1.5rem;
   margin: 0.75rem 0 0;
 }
+
+/* Signal Forms version only: shows the pristine / dirty / touched states for testing. */
+.form-state {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

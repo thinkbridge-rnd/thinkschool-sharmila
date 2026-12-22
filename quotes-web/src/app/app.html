@@ -20,6 +20,13 @@
       </button>
       <button
         type="button"
+        [attr.aria-current]="view() === 'create-signal' ? 'page' : null"
+        (click)="show('create-signal')"
+      >
+        Create (Signal Forms)
+      </button>
+      <button
+        type="button"
         [attr.aria-current]="view() === 'sign-in' ? 'page' : null"
         (click)="isSignedIn() ? signOut() : show('sign-in')"
       >
@@ -53,9 +60,12 @@
     @case ('create') {
       <app-quote-create />
     }
+    @case ('create-signal') {
+      <app-quote-create-signal />
+    }
     @case ('sign-in') {
       <h1>Sign in</h1>
-      <app-sign-in (signedIn)="show('create')" />
+      <app-sign-in (signedIn)="show(createView)" />
     }
   }
 </main>
