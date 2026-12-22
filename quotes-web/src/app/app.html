@@ -1,0 +1,61 @@
+<header>
+  <div class="bar">
+    <button type="button" class="brand" (click)="show('home')">Quotes</button>
+
+    <!-- aria-current tells screen readers which item is open; the CSS uses it too. -->
+    <nav aria-label="Main">
+      <button
+        type="button"
+        [attr.aria-current]="view() === 'quotes' ? 'page' : null"
+        (click)="show('quotes')"
+      >
+        Show quotes
+      </button>
+      <button
+        type="button"
+        [attr.aria-current]="view() === 'create' ? 'page' : null"
+        (click)="show('create')"
+      >
+        Create quote
+      </button>
+      <button
+        type="button"
+        [attr.aria-current]="view() === 'sign-in' ? 'page' : null"
+        (click)="isSignedIn() ? signOut() : show('sign-in')"
+      >
+        {{ isSignedIn() ? 'Sign out' : 'Sign in' }}
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  @switch (view()) {
+    @case ('home') {
+      <h1>Read and share quotes</h1>
+      <p class="intro">Browse the collection, or add a quote of your own.</p>
+      <div class="cards">
+        <section class="card">
+          <h2>Show quotes</h2>
+          <p>Search the list and open a quote to see its details. No sign-in needed.</p>
+          <button type="button" (click)="show('quotes')">Browse quotes</button>
+        </section>
+        <section class="card">
+          <h2>Create a quote</h2>
+          <p>Add an author and a text. You need to sign in first.</p>
+          <button type="button" (click)="show('create')">Add a quote</button>
+        </section>
+      </div>
+    }
+    @case ('quotes') {
+      <app-quote-list />
+    }
+    @case ('create') {
+      <app-quote-create />
+    }
+    @case ('sign-in') {
+      <h1>Sign in</h1>
+      <app-sign-in (signedIn)="show('create')" />
+    }
+  }
+</main>

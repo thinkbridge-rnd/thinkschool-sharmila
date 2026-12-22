@@ -1,1 +1,28 @@
-/* You can add global styles to this file, and also import other style files */
+/* Colors used by all components. Change them here, in one place. */
+:root {
+  --accent: #4338ca;
+  --accent-light: #eef2ff;
+  --background: #f5f6fa;
+  --surface: #ffffff;
+  --border: #dfe1e8;
+  --text: #1f2333;
+  --muted: #5b6072;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+/* Keyboard users must always see where they are. */
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}

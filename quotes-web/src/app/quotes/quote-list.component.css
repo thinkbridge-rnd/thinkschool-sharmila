@@ -3,10 +3,6 @@
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 2rem;
   align-items: start;
-  max-width: 1100px;
-  margin: 2rem auto;
-  padding: 0 1rem;
-  font-family: system-ui, sans-serif;
 }
 
 /* Narrow screens: detail panel goes under the list. */
@@ -24,13 +20,15 @@
 }
 
 .search input {
-  padding: 0.5rem;
-  font-size: 1rem;
+  padding: 0.6rem;
+  border: 1px solid #71717a;
+  border-radius: 6px;
+  font: inherit;
 }
 
 .message {
   padding: 1rem;
-  background: #f4f4f5;
+  background: var(--surface);
   border-radius: 6px;
 }
 
@@ -40,22 +38,26 @@
 }
 
 .count {
-  color: #555;
+  color: var(--muted);
 }
 
 .quotes {
+  overflow: hidden; /* the selected color must not cover the round corners */
   list-style: none;
   padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
 }
 
-.quote {
-  border-bottom: 1px solid #e4e4e7;
+.quote:not(:last-child) {
+  border-bottom: 1px solid var(--border);
 }
 
 .quote-button {
   display: block;
   width: 100%;
-  padding: 0.75rem 0.5rem;
+  padding: 0.75rem 1rem;
   border: none;
   background: none;
   font: inherit;
@@ -63,13 +65,17 @@
   cursor: pointer;
 }
 
+.quote-button:focus-visible {
+  outline-offset: -3px; /* inside, because .quotes cuts off what is outside */
+}
+
 .quote-button:hover {
-  background: #f4f4f5;
+  background: var(--background);
 }
 
 .quote-button.selected {
-  background: #eef2ff;
-  box-shadow: inset 3px 0 0 #4f46e5;
+  background: var(--accent-light);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .quote blockquote {
@@ -85,7 +91,7 @@
 
 .meta {
   margin: 0;
-  color: #71717a;
+  color: var(--muted);
   font-size: 0.85rem;
 }
 

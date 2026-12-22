@@ -1,0 +1,81 @@
+/* Shared by the sign-in form and the create-quote form. */
+.form-card {
+  max-width: 640px;
+  margin-bottom: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.form-card > p:first-child {
+  margin-top: 0;
+  color: var(--muted);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+label {
+  font-weight: 600;
+}
+
+input,
+textarea {
+  padding: 0.6rem;
+  border: 1px solid #71717a;
+  border-radius: 6px;
+  font: inherit;
+}
+
+textarea {
+  resize: vertical;
+}
+
+[aria-invalid='true'] {
+  border: 2px solid #b91c1c;
+}
+
+/* Keeps room for the message. Without it, leaving a field shows its error, the button jumps
+   down between mouse-down and mouse-up, and the click on the button is lost. */
+.error-slot {
+  min-height: 1.75rem;
+}
+
+.field-error {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 0.9rem;
+}
+
+.general-error {
+  max-width: 640px;
+  padding: 0.75rem;
+  border-radius: 6px;
+  background: #fdecec;
+  color: #8a1c1c;
+}
+
+button {
+  padding: 0.6rem 1.25rem;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button[aria-disabled='true'] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.status {
+  min-height: 1.5rem;
+  margin: 0.75rem 0 0;
+}

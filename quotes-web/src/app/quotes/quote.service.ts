@@ -1,8 +1,15 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { API_BASE_URL } from '../api.config';
-import { PagedResult, QuoteDetails, QuoteListItem } from './quote.models';
+import { AuthService } from '../auth/auth.service';
+import {
+  CreateQuoteRequest,
+  PagedResult,
+  QuoteDetails,
+  QuoteListItem,
+  QuoteResponse,
+} from './quote.models';
 
 /** Talks to the quote endpoints of QuotesAPI. The components never call HttpClient themselves. */
 @Injectable({ providedIn: 'root' })
@@ -10,6 +17,7 @@ export class QuoteService {
   // inject() instead of constructor parameters.
   private readonly http = inject(HttpClient);
   private readonly baseUrl = inject(API_BASE_URL);
+  private readonly auth = inject(AuthService);
 
   /**
    * GET /api/quotes?page=&size=
@@ -36,6 +44,16 @@ export class QuoteService {
     return this.http
       .get<QuoteDetails>(`${this.baseUrl}/api/quotes/${id}`)
       .pipe(map((quote) => ({ ...quote, createdAt: asUtc(quote.createdAt) })));
+  }
+
+  /**
+   * POST /api/quotes. The only call that sends the token; reading is open to everyone.
+   * 400 = a field broke a rule, 401 = no or expired token, 403 = no quotes.write scope.
+   */
+  createQuote(request: CreateQuoteRequest): Observable<QuoteResponse> {
+    const headers = new HttpHeaders({ Authorization: `Bearer ${this.auth.accessToken() ?? ''}` });
+
+    return this.http.post<QuoteResponse>(`${this.baseUrl}/api/quotes`, request, { headers });
   }
 }
 
