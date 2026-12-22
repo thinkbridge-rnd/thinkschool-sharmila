@@ -86,6 +86,13 @@ describe('App', () => {
     expect(document.activeElement?.id).toBe('quote-author');
   });
 
+  it('Create (Signal Forms) also asks to sign in, then opens that form', async () => {
+    await click('Create (Signal Forms)');
+    expect(fixture.componentInstance.view()).toBe('sign-in');
+    await signIn();
+    expect(find('app-quote-create-signal')).not.toBeNull();
+  });
+
   it('Sign out forgets the token and closes the create form', async () => {
     await click('Sign in');
     await signIn();
