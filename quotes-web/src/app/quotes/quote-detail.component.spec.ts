@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { QuoteDetailComponent } from './quote-detail.component';
 import { API_BASE_URL } from '../api.config';
 import { QuoteDetails } from './quote.models';
+import { authInterceptor } from '../shared/http/auth.interceptor';
+import { errorInterceptor } from '../shared/http/error.interceptor';
 
 const BASE_URL = 'http://api.test';
 
@@ -29,7 +31,8 @@ describe('QuoteDetailComponent', () => {
     await TestBed.configureTestingModule({
       imports: [QuoteDetailComponent],
       providers: [
-        provideHttpClient(),
+        // Without retryInterceptor: it has its own tests, and here it would only add waiting.
+        provideHttpClient(withInterceptors([errorInterceptor, authInterceptor])),
         provideHttpClientTesting(),
         { provide: API_BASE_URL, useValue: BASE_URL },
       ],

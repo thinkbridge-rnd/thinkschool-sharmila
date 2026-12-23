@@ -10,7 +10,6 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from './auth.service';
 import {
@@ -19,6 +18,7 @@ import {
   fieldError,
   trimmedText,
 } from '../shared/form-errors';
+import { AppError } from '../shared/http/app-error';
 
 /**
  * Small sign-in form. It exists because POST /api/quotes needs a token.
@@ -88,7 +88,7 @@ export class SignInComponent {
           this.form.reset(); // do not keep the password in the page
           this.signedIn.emit();
         },
-        error: (error: HttpErrorResponse) => {
+        error: (error: AppError) => {
           this.submitting.set(false);
           if (applyServerErrors(this.form, error)) {
             this.focusFirstError();
@@ -112,7 +112,7 @@ export class SignInComponent {
   }
 }
 
-function describeSignInError(error: HttpErrorResponse): string {
+function describeSignInError(error: AppError): string {
   if (error.status === 0) {
     return 'Cannot reach the Quotes API. Is it running?';
   }

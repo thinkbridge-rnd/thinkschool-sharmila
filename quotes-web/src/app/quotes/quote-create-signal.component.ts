@@ -1,10 +1,10 @@
 import { Component, DestroyRef, Injector, afterNextRender, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { HttpErrorResponse } from '@angular/common/http';
 import { FieldState, FormField, form, readonly, submit, validate } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { SignInComponent } from '../auth/sign-in.component';
+import { AppError } from '../shared/http/app-error';
 import { describeCreateError } from './quote-create.component';
 import { CreateQuoteRequest, MAX_AUTHOR_LENGTH, MAX_TEXT_LENGTH } from './quote.models';
 import { QuoteService } from './quote.service';
@@ -131,15 +131,14 @@ export class QuoteCreateSignalComponent {
       }
       return undefined;
     } catch (error) {
-      this.handleError(error as HttpErrorResponse);
+      this.handleError(error as AppError);
       return undefined;
     }
   }
 
-  private handleError(error: HttpErrorResponse): void {
-    const errors = (error.error as { errors?: Record<string, string[]> } | null)?.errors;
+  private handleError(error: AppError): void {
     for (const field of ['author', 'text'] as const) {
-      const message = errors?.[field]?.[0];
+      const message = error.fieldErrors[field]?.[0];
       if (error.status === 400 && message) {
         this.apiError.set({ field, message, value: this.model()[field] });
         this.focusFirstError();

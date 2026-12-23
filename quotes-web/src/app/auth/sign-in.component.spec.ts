@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { API_BASE_URL } from '../api.config';
 import { AuthService } from './auth.service';
 import { SignInComponent } from './sign-in.component';
+import { authInterceptor } from '../shared/http/auth.interceptor';
+import { errorInterceptor } from '../shared/http/error.interceptor';
 
 const LOGIN_URL = 'http://api.test/api/auth/login';
 
@@ -29,7 +31,8 @@ describe('SignInComponent', () => {
     await TestBed.configureTestingModule({
       imports: [SignInComponent],
       providers: [
-        provideHttpClient(),
+        // Without retryInterceptor: it has its own tests, and here it would only add waiting.
+        provideHttpClient(withInterceptors([errorInterceptor, authInterceptor])),
         provideHttpClientTesting(),
         { provide: API_BASE_URL, useValue: 'http://api.test' },
       ],

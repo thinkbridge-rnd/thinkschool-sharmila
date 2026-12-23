@@ -9,7 +9,6 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../auth/auth.service';
 import { SignInComponent } from '../auth/sign-in.component';
@@ -19,6 +18,7 @@ import {
   fieldError,
   trimmedText,
 } from '../shared/form-errors';
+import { AppError } from '../shared/http/app-error';
 import { MAX_AUTHOR_LENGTH, MAX_TEXT_LENGTH } from './quote.models';
 import { QuoteService } from './quote.service';
 
@@ -116,14 +116,14 @@ export class QuoteCreateComponent {
           this.savedId.set(created.id);
           this.submitting.set(false);
         },
-        error: (error: HttpErrorResponse) => {
+        error: (error: AppError) => {
           this.submitting.set(false);
           this.handleError(error);
         },
       });
   }
 
-  private handleError(error: HttpErrorResponse): void {
+  private handleError(error: AppError): void {
     if (applyServerErrors(this.form, error)) {
       this.focusFirstError();
       return;
@@ -148,7 +148,7 @@ export class QuoteCreateComponent {
   }
 }
 
-export function describeCreateError(error: HttpErrorResponse): string {
+export function describeCreateError(error: AppError): string {
   switch (error.status) {
     case 0:
       return 'Cannot reach the Quotes API. Is it running? Your text is kept.';

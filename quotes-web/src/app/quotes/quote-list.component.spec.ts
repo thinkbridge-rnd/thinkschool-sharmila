@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { QuoteListComponent } from './quote-list.component';
 import { API_BASE_URL } from '../api.config';
 import { PagedResult, QuoteListItem } from './quote.models';
+import { authInterceptor } from '../shared/http/auth.interceptor';
+import { errorInterceptor } from '../shared/http/error.interceptor';
 
 const BASE_URL = 'http://api.test';
 
@@ -43,7 +45,8 @@ describe('QuoteListComponent', () => {
     await TestBed.configureTestingModule({
       imports: [QuoteListComponent],
       providers: [
-        provideHttpClient(),
+        // Without retryInterceptor: it has its own tests, and here it would only add waiting.
+        provideHttpClient(withInterceptors([errorInterceptor, authInterceptor])),
         provideHttpClientTesting(),
         { provide: API_BASE_URL, useValue: BASE_URL },
       ],
@@ -180,10 +183,16 @@ describe('QuoteListComponent', () => {
     expect(text()).toContain('Work');
   });
 
-  it('shows the paging message for a 400 from the API', async () => {
+  it('shows the message of the API for a 400', async () => {
     const req = http.expectOne((r) => r.url === `${BASE_URL}/api/quotes`);
-    req.flush({ title: 'One or more validation errors occurred.' }, { status: 400, statusText: 'Bad Request' });
+    req.flush(
+      {
+        title: 'One or more validation errors occurred.',
+        errors: { page: ['Page must be 1 or greater.'] },
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
     await fixture.whenStable();
-    expect(text()).toContain('page must be 1 or more, size 1 to 100');
+    expect(text()).toContain('Page must be 1 or greater.');
   });
 });
