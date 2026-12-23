@@ -1,5 +1,5 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { AbstractControl, FormGroup, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { AppError } from './http/app-error';
 
 /**
  * Required text with a maximum length, checked the same way as Quote.Create in the API:
@@ -38,19 +38,18 @@ export function fieldError(control: AbstractControl, label: string): string | nu
 }
 
 /**
- * Puts the messages of a 400 ({ errors: { author: ["..."] } }) on the matching fields.
+ * Puts the messages of a 400 (fieldErrors: { author: ["..."] }) on the matching fields.
  * Returns false when no field matched, so the caller can show a general message instead.
  * Angular removes the 'server' error by itself when the user edits the field;
  * clearServerErrors() removes the ones that are left before the next submit.
  */
-export function applyServerErrors(form: FormGroup, error: HttpErrorResponse): boolean {
-  const errors = (error.error as { errors?: Record<string, string[]> } | null)?.errors;
-  if (error.status !== 400 || !errors) {
+export function applyServerErrors(form: FormGroup, error: AppError): boolean {
+  if (error.status !== 400) {
     return false;
   }
 
   let matched = false;
-  for (const [field, messages] of Object.entries(errors)) {
+  for (const [field, messages] of Object.entries(error.fieldErrors)) {
     const control = form.get(field);
     if (control && messages.length > 0) {
       control.setErrors({ server: messages[0] });

@@ -1,8 +1,8 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject, catchError, map, merge, of, switchMap, tap } from 'rxjs';
+import { AppError } from '../shared/http/app-error';
 import { QuoteService } from './quote.service';
 import { QuoteDetails } from './quote.models';
 
@@ -79,14 +79,14 @@ export class QuoteDetailComponent {
       map((quote): DetailResult => ({ kind: 'quote', quote })),
       // catchError INSIDE switchMap: one failed request (e.g. a 404) must not end the whole
       // stream, otherwise clicking another quote afterwards would do nothing.
-      catchError((error: HttpErrorResponse) =>
+      catchError((error: AppError) =>
         of<DetailResult>({ kind: 'error', message: describeDetailError(error, id) }),
       ),
     );
   }
 }
 
-function describeDetailError(error: HttpErrorResponse, id: number): string {
+function describeDetailError(error: AppError, id: number): string {
   if (error.status === 0) {
     return 'Cannot reach the Quotes API. Is it running?';
   }
@@ -94,5 +94,5 @@ function describeDetailError(error: HttpErrorResponse, id: number): string {
     // The API answers 404 "Quote not found" for an unknown or soft-deleted id.
     return `Quote #${id} was not found. It may have been deleted.`;
   }
-  return `The API returned an error (${error.status}). Please try again.`;
+  return error.message;
 }

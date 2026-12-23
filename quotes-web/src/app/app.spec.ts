@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { App } from './app';
 import { API_BASE_URL } from './api.config';
 import { AuthService } from './auth/auth.service';
+import { authInterceptor } from './shared/http/auth.interceptor';
+import { errorInterceptor } from './shared/http/error.interceptor';
 
 describe('App', () => {
   let fixture: ComponentFixture<App>;
@@ -39,7 +41,8 @@ describe('App', () => {
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
-        provideHttpClient(),
+        // Without retryInterceptor: it has its own tests, and here it would only add waiting.
+        provideHttpClient(withInterceptors([errorInterceptor, authInterceptor])),
         provideHttpClientTesting(),
         { provide: API_BASE_URL, useValue: 'http://api.test' },
       ],

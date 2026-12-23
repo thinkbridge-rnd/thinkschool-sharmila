@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription } from 'rxjs';
+import { AppError } from '../shared/http/app-error';
 import { QuoteService } from './quote.service';
 import { QuoteListItem } from './quote.models';
 import { QuoteDetailComponent } from './quote-detail.component';
@@ -140,7 +140,7 @@ export class QuoteListComponent {
         this.hasLoaded.set(true);
         this.status.set('success');
       },
-      error: (error: HttpErrorResponse) => {
+      error: (error: AppError) => {
         this.errorMessage.set(describeError(error));
         this.status.set('error');
       },
@@ -148,13 +148,10 @@ export class QuoteListComponent {
   }
 }
 
-function describeError(error: HttpErrorResponse): string {
+function describeError(error: AppError): string {
   if (error.status === 0) {
     // The browser got no HTTP answer at all: the API is not running, or CORS blocked the call.
     return 'Cannot reach the Quotes API. Is it running on the configured URL, and does it allow this origin (CORS)?';
   }
-  if (error.status === 400) {
-    return 'The API rejected the paging values (page must be 1 or more, size 1 to 100).';
-  }
-  return `The API returned an error (${error.status}). Please try again.`;
+  return error.message;
 }
