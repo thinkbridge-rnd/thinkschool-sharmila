@@ -2,37 +2,37 @@
   <h1>Quotes</h1>
 
   <label class="search">
-    Search author or text
+    Search on this page (author or text)
     <input
       type="search"
       placeholder="e.g. Einstein"
-      [value]="searchTerm()"
+      [value]="state.searchTerm()"
       (input)="onSearch($event)"
     />
   </label>
 
-  @switch (status()) {
+  @switch (state.status()) {
     @case ('loading') {
       <p class="message" role="status">Loading quotes…</p>
     }
     @case ('error') {
       <div class="message error" role="alert">
-        <p>{{ errorMessage() }}</p>
+        <p>{{ state.errorMessage() }}</p>
         <button type="button" (click)="retry()">Try again</button>
       </div>
     }
     @case ('success') {
-      @if (quotes().length === 0) {
+      @if (state.quotes().length === 0) {
         <p class="message">
-          {{ totalCount() === 0 ? 'No quotes yet.' : 'There are no quotes on this page.' }}
+          {{ state.totalCount() === 0 ? 'No quotes yet.' : 'There are no quotes on this page.' }}
         </p>
-      } @else if (visibleCount() === 0) {
-        <p class="message">No quotes match your search "{{ searchTerm() }}" on this page.</p>
+      } @else if (state.visibleCount() === 0) {
+        <p class="message">No quotes match your search "{{ state.searchTerm() }}" on this page.</p>
       } @else {
-        <p class="count">Showing {{ visibleCount() }} of {{ quotes().length }} quotes on this page</p>
+        <p class="count">Showing {{ state.visibleCount() }} of {{ state.quotes().length }} quotes on this page</p>
 
         <ul class="quotes">
-          @for (quote of filteredQuotes(); track quote.id) {
+          @for (quote of state.filteredQuotes(); track quote.id) {
             <li class="quote">
               <!--
                 A real link: works with the keyboard and "open in new tab".
@@ -62,13 +62,13 @@
   }
 
   <nav class="paging" aria-label="Quote pages">
-    <button type="button" (click)="previousPage()" [disabled]="isFirstPage() || status() === 'loading'">
+    <button type="button" (click)="previousPage()" [disabled]="isFirstPage() || state.status() === 'loading'">
       Previous
     </button>
-    @if (hasLoaded()) {
-      <span>Page {{ page() }} of {{ totalPages() }} ({{ totalCount() }} quotes)</span>
+    @if (state.hasLoaded()) {
+      <span>Page {{ page() }} of {{ state.totalPages() }} ({{ state.totalCount() }} quotes)</span>
     }
-    <button type="button" (click)="nextPage()" [disabled]="isLastPage() || status() === 'loading'">
+    <button type="button" (click)="nextPage()" [disabled]="isLastPage() || state.status() === 'loading'">
       Next
     </button>
   </nav>

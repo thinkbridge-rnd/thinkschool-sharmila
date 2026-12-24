@@ -9,6 +9,7 @@
         routerLinkActive
         [routerLinkActiveOptions]="samePath"
         ariaCurrentWhenActive="page"
+        (click)="clearSearch()"
         >Show quotes</a
       >
       <a routerLink="/quotes/new" routerLinkActive ariaCurrentWhenActive="page">Create quote</a>

@@ -146,15 +146,13 @@ describe('App', () => {
 
   it('/quotes/:id opens without a sign-in and asks the API for that id', async () => {
     await open('/quotes/7');
-    http
-      .expectOne('http://api.test/api/quotes/7')
-      .flush({
-        id: 7,
-        author: 'Ada',
-        text: 'Seven',
-        createdAt: '2026-12-14T20:00:00',
-        collections: [],
-      });
+    http.expectOne('http://api.test/api/quotes/7').flush({
+      id: 7,
+      author: 'Ada',
+      text: 'Seven',
+      createdAt: '2026-12-14T20:00:00',
+      collections: [],
+    });
     await fixture.whenStable();
     expect(url()).toBe('/quotes/7');
     expect(find('app-quote-detail')?.textContent).toContain('Seven');
@@ -163,5 +161,54 @@ describe('App', () => {
   it('an unknown URL goes to the home page', async () => {
     await open('/no-such-page');
     expect(url()).toBe('/');
+  });
+
+  describe('old search text', () => {
+    const search = () => find<HTMLInputElement>('app-quote-list input')!;
+
+    /** Answers GET /api/quotes with one quote by Ada and one by Alan. */
+    async function answerList(): Promise<void> {
+      const items = ['Ada', 'Alan'].map((author, i) => ({
+        id: i + 1,
+        author,
+        text: 'x',
+        createdAt: '2026-12-14T20:00:00',
+        savedInCollections: 0,
+      }));
+      http
+        .expectOne((r) => r.url.endsWith('/api/quotes'))
+        .flush({ items, page: 1, size: 10, totalCount: 2 });
+      await fixture.whenStable();
+    }
+
+    beforeEach(async () => {
+      await open('/quotes');
+      await answerList();
+      type('app-quote-list input', 'alan');
+      await fixture.whenStable();
+      expect(page.querySelectorAll('li.quote').length).toBe(1);
+    });
+
+    it('is cleared when the list is opened again from the menu', async () => {
+      await open('/');
+      await click('Show quotes');
+      await answerList();
+      expect(search().value).toBe('');
+      expect(page.querySelectorAll('li.quote').length).toBe(2);
+    });
+
+    it('is cleared when "Show quotes" is clicked on the list itself', async () => {
+      await click('Show quotes');
+      expect(search().value).toBe('');
+      expect(page.querySelectorAll('li.quote').length).toBe(2);
+    });
+
+    it('is cleared when the list is opened from the home page', async () => {
+      await open('/');
+      find('.card a[href="/quotes"]')!.click();
+      await fixture.whenStable();
+      await answerList();
+      expect(search().value).toBe('');
+    });
   });
 });
