@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { QuoteDetailComponent } from './quote-detail.component';
 import { API_BASE_URL } from '../api.config';
 import { QuoteDetails } from './quote.models';
@@ -22,8 +23,9 @@ describe('QuoteDetailComponent', () => {
   const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
   const url = (id: number) => `${BASE_URL}/api/quotes/${id}`;
 
-  async function selectQuote(id: number | null): Promise<void> {
-    fixture.componentRef.setInput('quoteId', id);
+  /** What the router does for /quotes/:id. The URL holds text, so the id is a string. */
+  async function openQuote(id: string): Promise<void> {
+    fixture.componentRef.setInput('id', id);
     await fixture.whenStable();
   }
 
@@ -31,6 +33,7 @@ describe('QuoteDetailComponent', () => {
     await TestBed.configureTestingModule({
       imports: [QuoteDetailComponent],
       providers: [
+        provideRouter([]),
         // Without retryInterceptor: it has its own tests, and here it would only add waiting.
         provideHttpClient(withInterceptors([errorInterceptor, authInterceptor])),
         provideHttpClientTesting(),
@@ -41,20 +44,21 @@ describe('QuoteDetailComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(QuoteDetailComponent);
     component = fixture.componentInstance;
-    await fixture.whenStable();
   });
 
   afterEach(() => http.verify());
 
-  it('shows a hint and sends no request when nothing is selected', () => {
-    expect(text()).toContain('Select a quote');
+  it('shows an error and sends no request when the id is not a number (/quotes/abc)', async () => {
+    await openQuote('abc');
+    expect(text()).toContain('This is not a valid quote link.');
+    expect(text()).not.toContain('Try again');
     http.expectNone(() => true);
   });
 
   it('shows loading, then the quote with its collections', async () => {
-    await selectQuote(7);
+    await openQuote('7');
     expect(component.loading()).toBe(true);
-    expect(text()).toContain('Loading quote #7');
+    expect(text()).toContain('Loading quote');
 
     http.expectOne(url(7)).flush(details(7, 'Stay hungry.', ['Favourites', 'Work']));
     await fixture.whenStable();
@@ -67,7 +71,7 @@ describe('QuoteDetailComponent', () => {
   });
 
   it('shows "Not in any collection yet" when collections is empty', async () => {
-    await selectQuote(3);
+    await openQuote('3');
     http.expectOne(url(3)).flush(details(3, 'Alone.'));
     await fixture.whenStable();
     expect(text()).toContain('Collections (0)');
@@ -75,33 +79,34 @@ describe('QuoteDetailComponent', () => {
   });
 
   it('shows a clear message for a 404 (unknown or deleted quote)', async () => {
-    await selectQuote(999);
+    await openQuote('999');
     http
       .expectOne(url(999))
       .flush({ title: 'Quote not found' }, { status: 404, statusText: 'Not Found' });
     await fixture.whenStable();
     expect(component.error()).toBe('Quote #999 was not found. It may have been deleted.');
     expect(component.quote()).toBeNull();
+    expect(text()).not.toContain('Try again'); // it would only give the same 404
   });
 
-  it('still works after an error: the next selection loads normally', async () => {
-    await selectQuote(1);
+  it('still works after an error: the next id loads normally', async () => {
+    await openQuote('1');
     http.expectOne(url(1)).error(new ProgressEvent('error'), { status: 0 });
     await fixture.whenStable();
     expect(text()).toContain('Cannot reach the Quotes API');
 
-    await selectQuote(2);
+    await openQuote('2');
     http.expectOne(url(2)).flush(details(2, 'Second'));
     await fixture.whenStable();
     expect(component.error()).toBeNull();
     expect(text()).toContain('Second');
   });
 
-  it('RACE: a late answer for an old selection never replaces the newer one', async () => {
-    await selectQuote(1);
+  it('RACE: a late answer for an old id never replaces the newer one', async () => {
+    await openQuote('1');
     const first = http.expectOne(url(1));
 
-    await selectQuote(2); // user clicks another quote before #1 has answered
+    await openQuote('2'); // another id before #1 has answered
     const second = http.expectOne(url(2));
 
     // switchMap cancelled the request for #1.
@@ -114,12 +119,12 @@ describe('QuoteDetailComponent', () => {
     expect(text()).not.toContain('Quote one');
   });
 
-  it('clears the old quote immediately when a new one is selected', async () => {
-    await selectQuote(1);
+  it('clears the old quote immediately when the id changes', async () => {
+    await openQuote('1');
     http.expectOne(url(1)).flush(details(1, 'Quote one'));
     await fixture.whenStable();
 
-    await selectQuote(2);
+    await openQuote('2');
     expect(component.quote()).toBeNull();
     expect(text()).not.toContain('Quote one');
     http.expectOne(url(2)).flush(details(2, 'Quote two'));
@@ -127,20 +132,20 @@ describe('QuoteDetailComponent', () => {
   });
 
   it('Try again re-sends the request for the same quote after an error', async () => {
-    await selectQuote(5);
+    await openQuote('5');
     http.expectOne(url(5)).error(new ProgressEvent('error'), { status: 0 });
     await fixture.whenStable();
 
-    // Selecting the same id again would NOT help: a signal set to the same value notifies nobody.
-    await selectQuote(5);
+    // Opening the same id again would NOT help: a signal set to the same value notifies nobody.
+    await openQuote('5');
     http.expectNone(url(5));
 
-    const tryAgain = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Try again',
-    ) as HTMLButtonElement;
+    const tryAgain = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).find((b) => b.textContent?.trim() === 'Try again') as HTMLButtonElement;
     tryAgain.click();
     await fixture.whenStable();
-    expect(text()).toContain('Loading quote #5');
+    expect(text()).toContain('Loading quote');
 
     http.expectOne(url(5)).flush(details(5, 'Five'));
     await fixture.whenStable();
@@ -148,14 +153,10 @@ describe('QuoteDetailComponent', () => {
     expect(component.error()).toBeNull();
   });
 
-  it('emits closed when Close is clicked', async () => {
-    let closed = false;
-    component.closed.subscribe(() => (closed = true));
-    await selectQuote(1);
+  it('has a link back to the list', async () => {
+    await openQuote('1');
     http.expectOne(url(1)).flush(details(1, 'x'));
-    await fixture.whenStable();
-
-    ((fixture.nativeElement as HTMLElement).querySelector('button.close') as HTMLButtonElement).click();
-    expect(closed).toBe(true);
+    const back = (fixture.nativeElement as HTMLElement).querySelector('a.back');
+    expect(back?.getAttribute('href')).toBe('/quotes');
   });
 });

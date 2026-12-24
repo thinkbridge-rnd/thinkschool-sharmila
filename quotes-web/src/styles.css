@@ -26,3 +26,12 @@ body {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* The animation between two pages (withViewTransitions in app.config.ts). */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
