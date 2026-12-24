@@ -7,6 +7,7 @@ import {
   RouterOutlet,
 } from '@angular/router';
 import { AuthService } from './auth/auth.service';
+import { QuotesStateService } from './quotes/quotes-state.service';
 
 /** The menu on top. The router shows the page that belongs to the URL below it. */
 @Component({
@@ -18,6 +19,7 @@ import { AuthService } from './auth/auth.service';
 export class App {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly quotesState = inject(QuotesStateService);
 
   readonly isSignedIn = this.auth.isSignedIn;
 
@@ -28,6 +30,11 @@ export class App {
     matrixParams: 'ignored',
     fragment: 'ignored',
   };
+
+  /** The menu opens a fresh list. "Back to quotes" does not call this, so it keeps the search. */
+  clearSearch(): void {
+    this.quotesState.setSearchTerm('');
+  }
 
   signOut(): void {
     this.auth.clearToken();
