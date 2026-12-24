@@ -1,73 +1,75 @@
-<div class="layout">
-  <section class="quote-list">
-    <h1>Quotes</h1>
+<section class="quote-list">
+  <h1>Quotes</h1>
 
-    <label class="search">
-      Search author or text
-      <input
-        type="search"
-        placeholder="e.g. Einstein"
-        [value]="searchTerm()"
-        (input)="onSearch($event)"
-      />
-    </label>
+  <label class="search">
+    Search author or text
+    <input
+      type="search"
+      placeholder="e.g. Einstein"
+      [value]="searchTerm()"
+      (input)="onSearch($event)"
+    />
+  </label>
 
-    @switch (status()) {
-      @case ('loading') {
-        <p class="message" role="status">Loading quotes…</p>
-      }
-      @case ('error') {
-        <div class="message error" role="alert">
-          <p>{{ errorMessage() }}</p>
-          <button type="button" (click)="retry()">Try again</button>
-        </div>
-      }
-      @case ('success') {
-        @if (quotes().length === 0) {
-          <p class="message">No quotes yet.</p>
-        } @else if (visibleCount() === 0) {
-          <p class="message">No quotes match your search "{{ searchTerm() }}" on this page.</p>
-        } @else {
-          <p class="count">Showing {{ visibleCount() }} of {{ quotes().length }} quotes on this page</p>
+  @switch (status()) {
+    @case ('loading') {
+      <p class="message" role="status">Loading quotes…</p>
+    }
+    @case ('error') {
+      <div class="message error" role="alert">
+        <p>{{ errorMessage() }}</p>
+        <button type="button" (click)="retry()">Try again</button>
+      </div>
+    }
+    @case ('success') {
+      @if (quotes().length === 0) {
+        <p class="message">
+          {{ totalCount() === 0 ? 'No quotes yet.' : 'There are no quotes on this page.' }}
+        </p>
+      } @else if (visibleCount() === 0) {
+        <p class="message">No quotes match your search "{{ searchTerm() }}" on this page.</p>
+      } @else {
+        <p class="count">Showing {{ visibleCount() }} of {{ quotes().length }} quotes on this page</p>
 
-          <ul class="quotes">
-            @for (quote of filteredQuotes(); track quote.id) {
-              <li class="quote">
-                <!-- A button (not a clickable <li>) so it also works with the keyboard. -->
-                <button
-                  type="button"
-                  class="quote-button"
-                  [class.selected]="selectedId() === quote.id"
-                  [attr.aria-pressed]="selectedId() === quote.id"
-                  (click)="select(quote.id)"
-                >
-                  <blockquote>{{ quote.text }}</blockquote>
-                  <p class="author">— {{ quote.author }}</p>
-                  <p class="meta">
-                    Added {{ quote.createdAt | date: 'd MMM y, HH:mm' }} ·
-                    Saved in {{ quote.savedInCollections }}
-                    {{ quote.savedInCollections === 1 ? 'collection' : 'collections' }}
-                  </p>
-                </button>
-              </li>
-            }
-          </ul>
-        }
+        <ul class="quotes">
+          @for (quote of filteredQuotes(); track quote.id) {
+            <li class="quote">
+              <!--
+                A real link: works with the keyboard and "open in new tab".
+                "preserve" keeps ?page= in the URL, so "Back to quotes" opens the same page.
+                The view-transition-name is the same as on the detail page. It must be unique
+                on the page, so it contains the id.
+              -->
+              <a
+                class="quote-link"
+                [routerLink]="['/quotes', quote.id]"
+                queryParamsHandling="preserve"
+                [style.view-transition-name]="'quote-' + quote.id"
+              >
+                <blockquote>{{ quote.text }}</blockquote>
+                <p class="author">— {{ quote.author }}</p>
+                <p class="meta">
+                  Added {{ quote.createdAt | date: 'd MMM y, HH:mm' }} ·
+                  Saved in {{ quote.savedInCollections }}
+                  {{ quote.savedInCollections === 1 ? 'collection' : 'collections' }}
+                </p>
+              </a>
+            </li>
+          }
+        </ul>
       }
     }
+  }
 
-    <nav class="paging" aria-label="Quote pages">
-      <button type="button" (click)="previousPage()" [disabled]="isFirstPage() || status() === 'loading'">
-        Previous
-      </button>
-      @if (hasLoaded()) {
-        <span>Page {{ page() }} of {{ totalPages() }} ({{ totalCount() }} quotes)</span>
-      }
-      <button type="button" (click)="nextPage()" [disabled]="isLastPage() || status() === 'loading'">
-        Next
-      </button>
-    </nav>
-  </section>
-
-  <app-quote-detail [quoteId]="selectedId()" (closed)="clearSelection()" />
-</div>
+  <nav class="paging" aria-label="Quote pages">
+    <button type="button" (click)="previousPage()" [disabled]="isFirstPage() || status() === 'loading'">
+      Previous
+    </button>
+    @if (hasLoaded()) {
+      <span>Page {{ page() }} of {{ totalPages() }} ({{ totalCount() }} quotes)</span>
+    }
+    <button type="button" (click)="nextPage()" [disabled]="isLastPage() || status() === 'loading'">
+      Next
+    </button>
+  </nav>
+</section>

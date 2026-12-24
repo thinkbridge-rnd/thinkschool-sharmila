@@ -1,12 +1,17 @@
-<aside class="quote-detail" aria-label="Quote details">
-  @if (quoteId() === null) {
-    <p class="hint">Select a quote to see its details.</p>
-  } @else if (loading()) {
-    <p class="message" role="status">Loading quote #{{ quoteId() }}…</p>
+<a class="back" routerLink="/quotes" queryParamsHandling="preserve">← Back to quotes</a>
+
+<h1>Quote details</h1>
+
+<!-- Same name as the row in the quote list, so the browser morphs that row into this card. -->
+<article class="quote-detail" [style.view-transition-name]="'quote-' + id()">
+  @if (loading()) {
+    <p class="message" role="status">Loading quote…</p>
   } @else if (error(); as message) {
     <div class="message error" role="alert">
       <p>{{ message }}</p>
-      <button type="button" (click)="retry()">Try again</button>
+      @if (canRetry()) {
+        <button type="button" (click)="retry()">Try again</button>
+      }
     </div>
   } @else if (quote(); as q) {
     <h2>Quote #{{ q.id }}</h2>
@@ -25,8 +30,4 @@
       </ul>
     }
   }
-
-  @if (quoteId() !== null) {
-    <button type="button" class="close" (click)="closed.emit()">Close</button>
-  }
-</aside>
+</article>

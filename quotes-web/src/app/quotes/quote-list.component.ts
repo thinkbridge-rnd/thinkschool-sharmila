@@ -1,26 +1,28 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
+import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AppError } from '../shared/http/app-error';
 import { QuoteService } from './quote.service';
 import { QuoteListItem } from './quote.models';
-import { QuoteDetailComponent } from './quote-detail.component';
 
 type LoadStatus = 'loading' | 'error' | 'success';
 
 /**
- * Shows one page of quotes from GET /api/quotes, with a search box and paging.
- * Clicking a quote shows its details (GET /api/quotes/{id}) in QuoteDetailComponent.
+ * The page /quotes. Shows one page of quotes from GET /api/quotes, with a search box and paging.
+ * Each quote is a link to /quotes/:id (QuoteDetailComponent).
  * Standalone: it lists what it uses in `imports`; there is no NgModule.
  */
 @Component({
   selector: 'app-quote-list',
-  imports: [DatePipe, QuoteDetailComponent],
+  imports: [DatePipe, RouterLink],
   templateUrl: './quote-list.component.html',
   styleUrl: './quote-list.component.css',
 })
 export class QuoteListComponent {
   private readonly quoteService = inject(QuoteService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   /** Number of quotes asked for per page (the API allows 1..100). */
@@ -36,7 +38,13 @@ export class QuoteListComponent {
 
   readonly status = signal<LoadStatus>('loading');
   readonly errorMessage = signal('');
-  readonly page = signal(1);
+
+  /**
+   * The page number from the URL (/quotes?page=3), set by the router. It is in the URL because
+   * this component is destroyed when a quote is opened: coming back must show the same page.
+   */
+  readonly page = input(1, { transform: toPageNumber });
+
   readonly totalCount = signal(0);
 
   /**
@@ -44,9 +52,6 @@ export class QuoteListComponent {
    * not a real count, so the paging text must not show "Page 1 of 1 (0 quotes)".
    */
   readonly hasLoaded = signal(false);
-
-  /** The quote shown in the detail panel; null = nothing selected. */
-  readonly selectedId = signal<number | null>(null);
 
   // ---------- derived state: computed ----------
 
@@ -93,35 +98,36 @@ export class QuoteListComponent {
     // Cancel a request that is still running when the component is destroyed.
     this.destroyRef.onDestroy(() => this.currentRequest?.unsubscribe());
 
-    this.loadPage(1);
+    // Loads the first page, and again every time ?page= changes (also with browser Back).
+    toObservable(this.page)
+      .pipe(takeUntilDestroyed())
+      .subscribe((page) => this.loadPage(page));
   }
 
   onSearch(event: Event): void {
     this.searchTerm.set((event.target as HTMLInputElement).value);
   }
 
-  select(id: number): void {
-    this.selectedId.set(id);
-  }
-
-  clearSelection(): void {
-    this.selectedId.set(null);
-  }
-
   previousPage(): void {
     if (!this.isFirstPage()) {
-      this.loadPage(this.page() - 1);
+      // min(): from ?page=999 go to the last real page, not to 998.
+      this.goToPage(Math.min(this.page() - 1, this.totalPages()));
     }
   }
 
   nextPage(): void {
     if (!this.isLastPage()) {
-      this.loadPage(this.page() + 1);
+      this.goToPage(this.page() + 1);
     }
   }
 
   retry(): void {
     this.loadPage(this.page());
+  }
+
+  /** Only changes the URL; the new `page` input then loads the quotes. */
+  private goToPage(page: number): void {
+    void this.router.navigate(['/quotes'], { queryParams: { page } });
   }
 
   private loadPage(page: number): void {
@@ -135,7 +141,6 @@ export class QuoteListComponent {
       next: (result) => {
         // Setting signals is what tells zoneless Angular to re-render this component.
         this.quotes.set(result.items);
-        this.page.set(result.page);
         this.totalCount.set(result.totalCount);
         this.hasLoaded.set(true);
         this.status.set('success');
@@ -146,6 +151,12 @@ export class QuoteListComponent {
       },
     });
   }
+}
+
+/** ?page= can be missing or anything the user typed; everything invalid means page 1. */
+function toPageNumber(value: unknown): number {
+  const page = Number(value);
+  return Number.isInteger(page) && page >= 1 ? page : 1;
 }
 
 function describeError(error: AppError): string {

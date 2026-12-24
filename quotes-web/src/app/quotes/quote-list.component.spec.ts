@@ -1,6 +1,8 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { QuoteListComponent } from './quote-list.component';
 import { API_BASE_URL } from '../api.config';
 import { PagedResult, QuoteListItem } from './quote.models';
@@ -19,7 +21,7 @@ function page(items: QuoteListItem[], pageNumber = 1, totalCount = items.length)
 }
 
 describe('QuoteListComponent', () => {
-  let fixture: ComponentFixture<QuoteListComponent>;
+  let fixture: RouterTestingHarness['fixture'];
   let component: QuoteListComponent;
   let http: HttpTestingController;
 
@@ -43,8 +45,12 @@ describe('QuoteListComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [QuoteListComponent],
       providers: [
+        // A real router, because the page number is in the URL.
+        provideRouter(
+          [{ path: 'quotes', component: QuoteListComponent }],
+          withComponentInputBinding(),
+        ),
         // Without retryInterceptor: it has its own tests, and here it would only add waiting.
         provideHttpClient(withInterceptors([errorInterceptor, authInterceptor])),
         provideHttpClientTesting(),
@@ -53,8 +59,9 @@ describe('QuoteListComponent', () => {
     }).compileComponents();
 
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(QuoteListComponent);
-    component = fixture.componentInstance;
+    const harness = await RouterTestingHarness.create();
+    fixture = harness.fixture;
+    component = await harness.navigateByUrl('/quotes', QuoteListComponent);
     await fixture.whenStable();
   });
 
@@ -123,6 +130,7 @@ describe('QuoteListComponent', () => {
     expect(component.visibleCount()).toBe(1);
 
     button('Next').click();
+    await fixture.whenStable();
     await respond(page([quote(11, 'Grace Hopper', 'b')], 2, 11), 2);
 
     expect(component.visibleCount()).toBe(0);
@@ -147,6 +155,7 @@ describe('QuoteListComponent', () => {
     expect(button('Next').disabled).toBe(false);
 
     button('Next').click();
+    await fixture.whenStable();
     await respond(page([quote(11, 'B', 'b')], 2, 15), 2);
     expect(text()).toContain('Page 2 of 2');
     expect(button('Previous').disabled).toBe(false);
@@ -168,19 +177,43 @@ describe('QuoteListComponent', () => {
     expect(component.status()).toBe('success');
   });
 
-  it('clicking a quote loads its details from GET /api/quotes/{id}', async () => {
-    await respond(page([quote(1, 'Ada', 'a'), quote(2, 'Alan', 'b')]));
-
-    ((fixture.nativeElement as HTMLElement).querySelectorAll('button.quote-button')[1] as HTMLButtonElement).click();
+  it('each quote is a link to its own page and keeps ?page= for the way back', async () => {
+    await respond(page([quote(1, 'Ada', 'a')], 1, 15));
+    button('Next').click();
     await fixture.whenStable();
-    expect(component.selectedId()).toBe(2);
+    await respond(page([quote(11, 'Alan', 'b')], 2, 15), 2);
 
-    http
-      .expectOne(`${BASE_URL}/api/quotes/2`)
-      .flush({ id: 2, author: 'Alan', text: 'b', createdAt: '2026-12-14T20:00:00.123', collections: ['Work'] });
+    const link = (fixture.nativeElement as HTMLElement).querySelector('a.quote-link');
+    expect(link?.getAttribute('href')).toBe('/quotes/11?page=2');
+  });
+
+  it('loads the page that is in the URL (refresh, browser Back)', async () => {
+    await respond(page([quote(1, 'A', 'a')], 1, 25));
+    await TestBed.inject(Router).navigateByUrl('/quotes?page=3');
     await fixture.whenStable();
-    expect(text()).toContain('Collections (1)');
-    expect(text()).toContain('Work');
+    await respond(page([quote(21, 'C', 'c')], 3, 25), 3);
+    expect(text()).toContain('Page 3 of 3');
+  });
+
+  it('a page after the last one says so, and Previous goes to the last real page', async () => {
+    await respond(page([quote(1, 'A', 'a')], 1, 15));
+    await TestBed.inject(Router).navigateByUrl('/quotes?page=99');
+    await fixture.whenStable();
+    await respond(page([], 99, 15), 99);
+    expect(text()).toContain('There are no quotes on this page.');
+
+    button('Previous').click();
+    await fixture.whenStable();
+    await respond(page([quote(11, 'B', 'b')], 2, 15), 2);
+  });
+
+  it('an invalid ?page= in the URL means page 1', async () => {
+    await respond(page([quote(1, 'A', 'a')]));
+    for (const value of ['abc', '-1', '0', '1.5']) {
+      await TestBed.inject(Router).navigateByUrl(`/quotes?page=${value}`);
+      await fixture.whenStable();
+      expect(component.page()).toBe(1);
+    }
   });
 
   it('shows the message of the API for a 400', async () => {

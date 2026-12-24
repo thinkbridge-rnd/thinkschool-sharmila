@@ -1,8 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { App } from './app';
 import { API_BASE_URL } from './api.config';
+import { routes } from './app.routes';
 import { AuthService } from './auth/auth.service';
 import { authInterceptor } from './shared/http/auth.interceptor';
 import { errorInterceptor } from './shared/http/error.interceptor';
@@ -12,11 +14,20 @@ describe('App', () => {
   let page: HTMLElement;
   let http: HttpTestingController;
 
+  const url = () => TestBed.inject(Router).url;
   const find = <T extends HTMLElement>(selector: string) => page.querySelector<T>(selector);
 
   async function click(label: string): Promise<void> {
-    const targets = Array.from(page.querySelectorAll<HTMLElement>('nav button'));
+    const targets = Array.from(
+      page.querySelectorAll<HTMLElement>('nav[aria-label=Main] :is(a, button)'),
+    );
     targets.find((e) => e.textContent?.trim() === label)!.click();
+    await fixture.whenStable();
+  }
+
+  /** Like typing a URL in the address bar. */
+  async function open(path: string): Promise<void> {
+    await TestBed.inject(Router).navigateByUrl(path);
     await fixture.whenStable();
   }
 
@@ -41,6 +52,7 @@ describe('App', () => {
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
+        provideRouter(routes, withComponentInputBinding()),
         // Without retryInterceptor: it has its own tests, and here it would only add waiting.
         provideHttpClient(withInterceptors([errorInterceptor, authInterceptor])),
         provideHttpClientTesting(),
@@ -52,7 +64,7 @@ describe('App', () => {
     fixture = TestBed.createComponent(App);
     page = fixture.nativeElement as HTMLElement;
     document.body.appendChild(page); // focus only works on elements inside the document
-    await fixture.whenStable();
+    await open('/');
   });
 
   afterEach(() => {
@@ -60,7 +72,7 @@ describe('App', () => {
     http.verify();
   });
 
-  it('starts on the home view, without loading any quotes', () => {
+  it('starts on the home page, without loading any quotes', () => {
     expect(find('main h1')?.textContent).toBe('Read and share quotes');
     http.expectNone(() => true);
   });
@@ -81,17 +93,17 @@ describe('App', () => {
 
   it('Create quote goes to sign-in first, then to the form', async () => {
     await click('Create quote');
-    expect(fixture.componentInstance.view()).toBe('sign-in');
+    expect(url()).toBe('/sign-in?returnUrl=%2Fquotes%2Fnew');
     expect(document.activeElement?.id).toBe('sign-in-email');
 
     await signIn();
-    expect(fixture.componentInstance.view()).toBe('create');
+    expect(url()).toBe('/quotes/new');
     expect(document.activeElement?.id).toBe('quote-author');
   });
 
   it('Create (Signal Forms) also asks to sign in, then opens that form', async () => {
     await click('Create (Signal Forms)');
-    expect(fixture.componentInstance.view()).toBe('sign-in');
+    expect(url()).toBe('/sign-in?returnUrl=%2Fquotes%2Fnew-signal');
     await signIn();
     expect(find('app-quote-create-signal')).not.toBeNull();
   });
@@ -101,12 +113,12 @@ describe('App', () => {
     await signIn();
     await click('Sign out');
     expect(TestBed.inject(AuthService).isSignedIn()).toBe(false);
-    expect(fixture.componentInstance.view()).toBe('home');
+    expect(url()).toBe('/');
     await click('Create quote');
-    expect(fixture.componentInstance.view()).toBe('sign-in');
+    expect(url()).toBe('/sign-in?returnUrl=%2Fquotes%2Fnew');
   });
 
-  it('expired token: signs in again in the same view and keeps the typed quote', async () => {
+  it('expired token: signs in again on the same page and keeps the typed quote', async () => {
     await click('Sign in');
     await signIn();
     type('#quote-author', 'Ada');
@@ -117,12 +129,39 @@ describe('App', () => {
       .expectOne((r) => r.url.endsWith('/api/quotes'))
       .flush(null, { status: 401, statusText: 'Unauthorized' });
     await fixture.whenStable();
-    expect(fixture.componentInstance.view()).toBe('create');
+    expect(url()).toBe('/quotes/new');
     expect(find('[role=alert]')?.textContent).toContain('expired');
 
     await signIn();
     expect(find('app-sign-in')).toBeNull();
     expect(find('[role=alert]')).toBeNull();
     expect(find<HTMLTextAreaElement>('#quote-text')!.value).toBe('Hello');
+  });
+
+  it('typing a protected URL while signed out also redirects to sign-in', async () => {
+    await open('/quotes/new');
+    expect(url()).toBe('/sign-in?returnUrl=%2Fquotes%2Fnew');
+    expect(find('app-quote-create')).toBeNull();
+  });
+
+  it('/quotes/:id opens without a sign-in and asks the API for that id', async () => {
+    await open('/quotes/7');
+    http
+      .expectOne('http://api.test/api/quotes/7')
+      .flush({
+        id: 7,
+        author: 'Ada',
+        text: 'Seven',
+        createdAt: '2026-12-14T20:00:00',
+        collections: [],
+      });
+    await fixture.whenStable();
+    expect(url()).toBe('/quotes/7');
+    expect(find('app-quote-detail')?.textContent).toContain('Seven');
+  });
+
+  it('an unknown URL goes to the home page', async () => {
+    await open('/no-such-page');
+    expect(url()).toBe('/');
   });
 });

@@ -1,15 +1,5 @@
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 2rem;
-  align-items: start;
-}
-
-/* Narrow screens: detail panel goes under the list. */
-@media (max-width: 800px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
+.quote-list {
+  max-width: 800px;
 }
 
 .search {
@@ -42,7 +32,7 @@
 }
 
 .quotes {
-  overflow: hidden; /* the selected color must not cover the round corners */
+  overflow: hidden; /* the hover color must not cover the round corners */
   list-style: none;
   padding: 0;
   border: 1px solid var(--border);
@@ -54,28 +44,19 @@
   border-bottom: 1px solid var(--border);
 }
 
-.quote-button {
+.quote-link {
   display: block;
-  width: 100%;
   padding: 0.75rem 1rem;
-  border: none;
-  background: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
 }
 
-.quote-button:focus-visible {
+.quote-link:focus-visible {
   outline-offset: -3px; /* inside, because .quotes cuts off what is outside */
 }
 
-.quote-button:hover {
+.quote-link:hover {
   background: var(--background);
-}
-
-.quote-button.selected {
-  background: var(--accent-light);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .quote blockquote {

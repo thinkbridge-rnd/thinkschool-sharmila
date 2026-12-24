@@ -1,7 +1,6 @@
 .quote-detail {
-  position: sticky;
-  top: 1rem;
-  padding: 1rem;
+  max-width: 700px;
+  padding: 1.5rem;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -50,6 +49,7 @@ blockquote {
   padding-left: 1.25rem;
 }
 
-.close {
-  margin-top: 1rem;
+.back {
+  display: inline-block;
+  color: var(--accent);
 }
