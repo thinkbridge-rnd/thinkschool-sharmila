@@ -2,7 +2,7 @@
 
 Live site: https://ambitious-mushroom-01e0b2e00.8.azurestaticapps.net
 
-Custom domain: not connected yet. I only use free services, so I will request a free subdomain.
+Custom domain: https://quotes-sharmila.duckdns.org (a free DuckDNS address, because I only use free services)
 
 1. My brief to the agent
 
@@ -104,6 +104,7 @@ My API checks the signature, tenant, audience and lifetime of the token, and tha
 3. Verification - on my real API
 
 - Live URL: the quote list and `/quotes/1` load my real quotes. F5 on `/quotes/1` opens the same quote.
+- Custom domain: `https://quotes-sharmila.duckdns.org/quotes` opens with HTTPS and shows the same quotes. I had to allow the new address in the proxy (CORS), otherwise the page would open without quotes.
 - Direct call to `ca-quotes-.../api/quotes`: 401 "Proxy token required".
 - Direct call with a forged token: 401.
 - The same call through `ca-proxy-.../api/quotes`: 200 with my quotes. The API accepts only the proxy's Managed Identity token, so this proves that the token was sent.
@@ -114,10 +115,15 @@ Lighthouse on `/quotes`, run on Google's servers (PageSpeed Insights):
 
 | | Performance | Accessibility | Best Practices | SEO |
 |---|---|---|---|---|
-| Desktop | 100 | 100 | 100 | 100 |
-| Mobile | 98 | 100 | 100 | 100 |
+| Desktop, Azure address | 100 | 100 | 100 | 100 |
+| Mobile, Azure address | 98 | 100 | 100 | 100 |
+| Desktop, custom domain | 100 | 100 | 100 | 100 |
+| Mobile, custom domain | 95 | 100 | 100 | 100 |
 
-Report: https://pagespeed.web.dev/analysis/https-ambitious-mushroom-01e0b2e00-8-azurestaticapps-net-quotes/x83i8xvxrkigv1oyy9uhtb
+Reports:
+
+- Azure address: https://pagespeed.web.dev/analysis/https-ambitious-mushroom-01e0b2e00-8-azurestaticapps-net-quotes/x83i8xvxrkigv1oyy9uhtb
+- Custom domain: https://pagespeed.web.dev/analysis/https-quotes-sharmila-duckdns-org-quotes/1k0fxxjpee5nvebjurqws5
 
 On my own computer the performance score was lower, because other programs were running.
 
