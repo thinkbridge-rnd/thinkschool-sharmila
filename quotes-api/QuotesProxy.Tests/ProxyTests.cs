@@ -153,6 +153,75 @@ public class ProxyTests
         Assert.Null(app.Api.Received);
     }
 
+    // ---------- Login limit ----------
+
+    private static HttpRequestMessage LoginFrom(string forwardedFor)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = new StringContent("""{"email":"a@b.c","password":"guess"}""", Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("X-Forwarded-For", forwardedFor);
+        request.Headers.Add("Origin", ProxyTestApp.WebsiteOrigin);
+        return request;
+    }
+
+    private static async Task UseAllAttemptsAsync(HttpClient client, string ip)
+    {
+        for (var i = 0; i < 10; i++)
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(LoginFrom(ip))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Too_many_logins_from_one_address_get_429_and_never_reach_the_API()
+    {
+        using var app = new ProxyTestApp();
+        var client = app.CreateClient();
+        await UseAllAttemptsAsync(client, "203.0.113.7");
+        app.Api.Answer = () => throw new InvalidOperationException("The API must not be called.");
+
+        var response = await client.SendAsync(LoginFrom("203.0.113.7"));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Equal("60", response.Headers.RetryAfter!.ToString());
+        Assert.Contains("Too many sign-in attempts", await response.Content.ReadAsStringAsync());
+        // Without this header the website could not read the answer.
+        Assert.True(response.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    [Fact]
+    public async Task Another_visitor_can_still_sign_in()
+    {
+        using var app = new ProxyTestApp();
+        var client = app.CreateClient();
+        await UseAllAttemptsAsync(client, "203.0.113.7");
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(LoginFrom("203.0.113.8"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_invented_address_does_not_help()
+    {
+        using var app = new ProxyTestApp();
+        var client = app.CreateClient();
+        await UseAllAttemptsAsync(client, "203.0.113.7");
+
+        // The visitor sent "1.2.3.4"; Azure added the real address after it.
+        var response = await client.SendAsync(LoginFrom("1.2.3.4, 203.0.113.7"));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Reading_quotes_is_not_limited()
+    {
+        using var app = new ProxyTestApp();
+        var client = app.CreateClient();
+
+        for (var i = 0; i < 30; i++)
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/quotes")).StatusCode);
+    }
+
     // ---------- CORS ----------
 
     [Theory]

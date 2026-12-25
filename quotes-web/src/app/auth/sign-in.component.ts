@@ -119,5 +119,8 @@ function describeSignInError(error: AppError): string {
   if (error.status === 401) {
     return 'Wrong email or password.';
   }
+  if (error.status === 429) {
+    return 'Too many attempts. Please wait one minute and try again.';
+  }
   return `Sign-in failed (${error.status}). Please try again.`;
 }
