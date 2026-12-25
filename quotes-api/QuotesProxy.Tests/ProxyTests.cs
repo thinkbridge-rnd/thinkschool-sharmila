@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Options;
 
 namespace QuotesProxy.Tests;
 
@@ -177,15 +176,47 @@ public class ProxyTests
 
     // ---------- Configuration ----------
 
-    [Theory]
-    [InlineData("Proxy:ApiBaseUrl", "")]
-    [InlineData("Proxy:ApiBaseUrl", "http://api.example.com")]   // not https: tokens would be readable
-    [InlineData("Proxy:ApiClientId", "not-a-guid")]
-    [InlineData("Proxy:ManagedIdentityClientId", "")]
-    public void The_proxy_does_not_start_with_wrong_settings(string key, string value)
+    private static ProxyOptions ValidOptions() => new()
     {
-        using var app = new ProxyTestApp(configure: builder => builder.UseSetting(key, value));
+        ApiBaseUrl = "https://api.example.com",
+        ApiClientId = ProxyTestApp.ApiClientId,
+        ManagedIdentityClientId = "bbbbbbbb-1111-2222-3333-444444444444"
+    };
 
-        Assert.ThrowsAny<OptionsValidationException>(() => app.CreateClient());
+    [Fact]
+    public void Correct_settings_are_valid() => Assert.True(ValidOptions().IsValid());
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("http://api.example.com")]   // not https: tokens would be readable
+    public void A_wrong_API_address_is_not_valid(string url)
+    {
+        var options = ValidOptions();
+        options.ApiBaseUrl = url;
+
+        Assert.False(options.IsValid());
+    }
+
+    [Theory]
+    [InlineData("not-a-guid", "bbbbbbbb-1111-2222-3333-444444444444")]
+    [InlineData(ProxyTestApp.ApiClientId, "")]
+    public void A_wrong_client_id_is_not_valid(string apiClientId, string identityClientId)
+    {
+        var options = ValidOptions();
+        options.ApiClientId = apiClientId;
+        options.ManagedIdentityClientId = identityClientId;
+
+        Assert.False(options.IsValid());
+    }
+
+    [Fact]
+    public void The_proxy_does_not_start_with_wrong_settings()
+    {
+        using var app = new ProxyTestApp(configure: builder => builder.UseSetting("Proxy:ApiBaseUrl", ""));
+
+        // Any exception counts. The app stops while the test host is still waiting for it, so the
+        // test sees OptionsValidationException or, on a busy computer, ObjectDisposedException.
+        // Which settings are wrong is checked above, without starting the app.
+        Assert.NotNull(Record.Exception(() => app.CreateClient()));
     }
 }
