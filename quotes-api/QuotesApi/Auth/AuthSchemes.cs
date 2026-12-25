@@ -10,6 +10,12 @@ public static class AuthSchemes
     public const string Entra = "EntraJwt";
 
     /// <summary>
+    /// The Managed Identity token of QuotesProxy. Also signed by Entra ID, but it comes in its own
+    /// header and says which APP is calling, not which user (see ProxyTokenMiddleware).
+    /// </summary>
+    public const string Proxy = "ProxyJwt";
+
+    /// <summary>
     /// The default scheme. It checks nothing itself: it only looks at the token's issuer
     /// and forwards the request to Local or Entra (see JwtSchemeSelector).
     /// </summary>

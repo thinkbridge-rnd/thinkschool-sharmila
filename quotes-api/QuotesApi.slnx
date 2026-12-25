@@ -3,4 +3,6 @@
   <Project Path="Quotes.Tests.Unit/Quotes.Tests.Unit.csproj" />
   <Project Path="QuotesApi/QuotesApi.csproj" />
   <Project Path="QuotesApi.Tests/QuotesApi.Tests.csproj" />
+  <Project Path="QuotesProxy/QuotesProxy.csproj" />
+  <Project Path="QuotesProxy.Tests/QuotesProxy.Tests.csproj" />
 </Solution>

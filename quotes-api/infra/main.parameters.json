@@ -31,6 +31,12 @@
     },
     "seedUserPassword": {
       "value": "${SEED_USER_PASSWORD}"
+    },
+    "apiClientId": {
+      "value": "${API_CLIENT_ID}"
+    },
+    "customDomain": {
+      "value": "${CUSTOM_DOMAIN=}"
     }
   }
 }

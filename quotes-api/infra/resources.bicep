@@ -11,6 +11,15 @@
 // (appi-quotes-api, made on Day 4) as the APPLICATIONINSIGHTS_CONNECTION_STRING environment variable,
 // so its OpenTelemetry traces, logs and metrics land in Azure.
 
+// Week 3 day 5: the website and the way it reaches the API without a client secret.
+//   browser -> Static Web App (the Angular files) ... the page then calls:
+//   browser -> proxy (Container App with a Managed Identity) -> API
+//
+//   Static Web App              <- serves quotes-web, free plan
+//   Proxy identity              <- the Managed Identity whose token the API accepts
+//   Proxy Container App         <- QuotesProxy
+//   GitHub deploy identity      <- lets GitHub Actions deploy the website without a stored secret
+
 param location string
 param tags object
 param resourceToken string
@@ -47,6 +56,25 @@ param seedUserEmail string = ''
 
 @secure()
 param seedUserPassword string = ''
+
+// Week 3 day 5.
+@description('Client ID of the app registration that stands for the Quotes API in Entra ID.')
+param apiClientId string
+
+@description('Custom domain of the website, without https://. Empty = none yet.')
+param customDomain string = ''
+
+@description('Region of the Static Web App. It is not offered in Central India; its files are served worldwide anyway.')
+param websiteLocation string = 'eastasia'
+
+@description('The GitHub repository that may deploy the website, as owner/name.')
+param githubRepository string = 'thinkbridge-rnd/thinkschool-sharmila'
+
+@description('Only workflow runs on these branches can sign in to Azure.')
+param githubBranches array = [
+  'main'
+  'week-3-day-5-piece-1'
+]
 
 var useExistingEnvironment = !empty(existingEnvironmentName)
 
@@ -269,6 +297,29 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
               name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
               secretRef: 'appinsights-connection-string'
             }
+            // Week 3 day 5: answer only calls that carry the token of the proxy's Managed Identity.
+            {
+              name: 'ProxyAuth__Required'
+              value: 'true'
+            }
+            {
+              name: 'ProxyAuth__ClientId'
+              value: proxyIdentity.properties.clientId
+            }
+            // A Managed Identity gets its tokens from the tenant of its own subscription,
+            // so that is the tenant the API must trust.
+            {
+              name: 'Entra__TenantId'
+              value: subscription().tenantId
+            }
+            {
+              name: 'Entra__ClientId'
+              value: apiClientId
+            }
+            {
+              name: 'Entra__Audience'
+              value: apiClientId
+            }
           ], seedUserEnv)
         }
       ]
@@ -286,6 +337,153 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
   ]
 }
 
+// ---------- Website (quotes-web) ----------
+// Only the empty site is created here. GitHub Actions uploads the Angular files
+// (.github/workflows/deploy-web.yml).
+resource website 'Microsoft.Web/staticSites@2023-12-01' = {
+  name: 'swa-quotes-${resourceToken}'
+  location: websiteLocation
+  tags: tags
+  sku: {
+    name: 'Free'
+    tier: 'Free'
+  }
+  properties: {}
+}
+
+// ---------- Proxy ----------
+// The Managed Identity of the proxy. It has no password: Azure gives a token to the app that
+// runs as this identity, and to nobody else.
+resource proxyIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-proxy-${resourceToken}'
+  location: location
+  tags: tags
+}
+
+// The proxy's image is in the same registry, so its identity needs the AcrPull role too.
+resource proxyAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(registry.id, proxyIdentity.id, acrPullRoleId)
+  scope: registry
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleId)
+    principalId: proxyIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+var defaultWebsiteOrigin = 'https://${website.properties.defaultHostname}'
+
+resource proxy 'Microsoft.App/containerApps@2024-03-01' = {
+  name: 'ca-proxy-${resourceToken}'
+  location: location
+  // Must match the service name "proxy" in azure.yaml.
+  tags: union(tags, { 'azd-service-name': 'proxy' })
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${proxyIdentity.id}': {}
+    }
+  }
+  properties: {
+    managedEnvironmentId: environmentId
+    configuration: {
+      ingress: {
+        external: true
+        targetPort: 8080
+        transport: 'auto'
+      }
+      registries: [
+        {
+          server: registry.properties.loginServer
+          identity: proxyIdentity.id
+        }
+      ]
+      // No "secrets" here on purpose: this app has none.
+    }
+    template: {
+      containers: [
+        {
+          name: 'proxy'
+          // Placeholder for the first "azd provision", like the API above.
+          image: 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: [
+            {
+              name: 'Proxy__ApiBaseUrl'
+              value: 'https://${api.properties.configuration.ingress.fqdn}'
+            }
+            {
+              name: 'Proxy__ApiClientId'
+              value: apiClientId
+            }
+            {
+              name: 'Proxy__ManagedIdentityClientId'
+              value: proxyIdentity.properties.clientId
+            }
+            {
+              name: 'Proxy__AllowedOrigins'
+              value: empty(customDomain) ? defaultWebsiteOrigin : '${defaultWebsiteOrigin},https://${customDomain}'
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 0
+        maxReplicas: 1
+      }
+    }
+  }
+  dependsOn: [
+    proxyAcrPull
+  ]
+}
+
+// ---------- GitHub Actions ----------
+// OIDC: for each run, GitHub signs a short-lived token that says "I am this repository on this
+// branch". Azure trusts exactly the subjects below, so no password is stored in GitHub.
+resource githubIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-github-${resourceToken}'
+  location: location
+  tags: tags
+}
+
+// Azure allows only one change at a time on an identity's credentials.
+@batchSize(1)
+resource githubCredentials 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials@2023-01-31' = [
+  for branch in githubBranches: {
+    parent: githubIdentity
+    name: 'github-${branch}'
+    properties: {
+      issuer: 'https://token.actions.githubusercontent.com'
+      subject: 'repo:${githubRepository}:ref:refs/heads/${branch}'
+      audiences: [
+        'api://AzureADTokenExchange'
+      ]
+    }
+  }
+]
+
+// Built-in role "Contributor", but only on the website: GitHub cannot touch the API or the database.
+var contributorRoleId = 'b24988ac-6180-42a0-ab88-20f7382dd24c'
+
+resource githubCanDeployWebsite 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(website.id, githubIdentity.id, contributorRoleId)
+  scope: website
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', contributorRoleId)
+    principalId: githubIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 output registryLoginServer string = registry.properties.loginServer
 output apiName string = api.name
 output apiUri string = 'https://${api.properties.configuration.ingress.fqdn}'
+output proxyName string = proxy.name
+output proxyUri string = 'https://${proxy.properties.configuration.ingress.fqdn}'
+output websiteName string = website.name
+output websiteUri string = defaultWebsiteOrigin
+output githubDeployClientId string = githubIdentity.properties.clientId

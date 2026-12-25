@@ -9,26 +9,38 @@ table to smoke-test-results.md and ends with exit code 1 if anything failed.
 It creates ONE quote (deleted again at the end) and ONE collection (there is no delete endpoint
 for collections, so it stays). Tokens and the password are never printed or written to the file.
 
+Week 3 day 5: the calls go through QuotesProxy, exactly like the website does. The API itself must
+refuse every direct call without the proxy's Managed Identity token (401); that is tested first.
+
+"Delete someone else's quote" is skipped unless you pass -OtherQuoteId. The script used to pick a
+quote by itself, but that quote belonged to the smoke-test user, so it was really deleted.
+Pass the id of a quote that you KNOW belongs to another user.
+
 Before the first run (once), so the deployed API has a user to log in with:
   azd env set SEED_USER_EMAIL "smoke@quotes.test"
   azd env set SEED_USER_PASSWORD "<a long random password>"
   azd up
 
-Run it from PowerShell, in the folder week-1/day-5/piece-7:
-  .\smoke-test.ps1                    # URL, email and password are read from the azd environment
-  .\smoke-test.ps1 -BaseUrl https://<your-app>.azurecontainerapps.io
+Run it from PowerShell, in the folder quotes-api:
+  .\smoke-test.ps1                    # URLs, email and password are read from the azd environment
+  .\smoke-test.ps1 -BaseUrl https://<proxy>.azurecontainerapps.io -ApiUrl https://<api>.azurecontainerapps.io
 
 Works in Windows PowerShell 5.1 and PowerShell 7. It uses HttpClient instead of
 Invoke-WebRequest, because Invoke-WebRequest in 5.1 throws on every 4xx/5xx and hides the body.
 #>
 param(
-    [string]$BaseUrl,
+    [string]$BaseUrl,          # the proxy
+    [string]$ApiUrl,           # the API itself, only for the "must be refused" checks
+    [int]$OtherQuoteId = 0,    # a quote of ANOTHER user; 0 = skip that check
     [string]$Email,
     [string]$Password,
     [string]$ResultsFile = "smoke-test-results.md"
 )
 
 $ErrorActionPreference = "Stop"
+
+# azd prints "Update available" as an error message, which made Get-AzdValue return nothing.
+$env:AZD_SKIP_UPDATE_CHECK = "true"
 
 # Reads a value that azd saved in .azure/<env>/.env. Returns $null when it is not there.
 function Get-AzdValue([string]$Name) {
@@ -39,15 +51,17 @@ function Get-AzdValue([string]$Name) {
     return $null
 }
 
-if (-not $BaseUrl)  { $BaseUrl  = Get-AzdValue "SERVICE_API_URI" }
+if (-not $BaseUrl)  { $BaseUrl  = Get-AzdValue "SERVICE_PROXY_URI" }
+if (-not $ApiUrl)   { $ApiUrl   = Get-AzdValue "SERVICE_API_URI" }
 if (-not $Email)    { $Email    = Get-AzdValue "SEED_USER_EMAIL" }
 if (-not $Password) { $Password = Get-AzdValue "SEED_USER_PASSWORD" }
 
-if (-not $BaseUrl) { throw "No URL. Pass -BaseUrl, or run the script in the folder where 'azd up' was run." }
+if (-not $BaseUrl -or -not $ApiUrl) { throw "No URL. Pass -BaseUrl and -ApiUrl, or run the script in the folder where 'azd up' was run." }
 if (-not $Email -or -not $Password) {
     throw "No smoke-test user. Run 'azd env set SEED_USER_EMAIL ...' and 'azd env set SEED_USER_PASSWORD ...', then 'azd up'."
 }
 $BaseUrl = $BaseUrl.TrimEnd("/")
+$ApiUrl = $ApiUrl.TrimEnd("/")
 
 Add-Type -AssemblyName System.Net.Http
 $client = [System.Net.Http.HttpClient]::new()
@@ -58,8 +72,10 @@ $client.Timeout = [TimeSpan]::FromSeconds(120)
 $results = New-Object System.Collections.Generic.List[object]
 
 # Sends one request and returns status, body text, parsed JSON, Location header and time taken.
-function Send-Request([string]$Method, [string]$Path, $Body = $null, [string]$Token = $null) {
-    $request = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::new($Method), "$BaseUrl$Path")
+function Send-Request([string]$Method, [string]$Path, $Body = $null, [string]$Token = $null,
+    [string]$Root = $BaseUrl, [string]$ProxyToken = $null) {
+    $request = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::new($Method), "$Root$Path")
+    if ($ProxyToken) { $request.Headers.Add("X-Proxy-Token", $ProxyToken) }
     if ($Token) {
         $request.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new("Bearer", $Token)
     }
@@ -93,9 +109,10 @@ function Send-Request([string]$Method, [string]$Path, $Body = $null, [string]$To
 function Test-Step {
     param(
         [string]$Name, [string]$Method, [string]$Path, [int]$Expect,
-        $Body = $null, [string]$Token = $null, [scriptblock]$Check = $null
+        $Body = $null, [string]$Token = $null, [scriptblock]$Check = $null,
+        [string]$Root = $BaseUrl, [string]$ProxyToken = $null
     )
-    $r = Send-Request $Method $Path $Body $Token
+    $r = Send-Request $Method $Path $Body $Token $Root $ProxyToken
     $ok = $r.Status -eq $Expect
     $note = ""
 
@@ -134,10 +151,10 @@ function New-FakeEntraToken {
     function ConvertTo-Base64Url([string]$text) {
         [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text)).TrimEnd("=").Replace("+", "-").Replace("/", "_")
     }
-    $issuer = "https://login.microsoftonline.com/f9c811f3-cca4-46d0-8029-7887ef73e02f/v2.0"
+    $issuer = "https://login.microsoftonline.com/896b4dab-da04-4987-83bf-dc75bf0130b4/v2.0"
     $expires = [DateTimeOffset]::UtcNow.AddMinutes(10).ToUnixTimeSeconds()
     $header = ConvertTo-Base64Url '{"alg":"RS256","typ":"JWT"}'
-    $payload = ConvertTo-Base64Url "{`"iss`":`"$issuer`",`"aud`":`"a0ac3afb-2d63-4f23-8745-eefeefa30300`",`"exp`":$expires}"
+    $payload = ConvertTo-Base64Url "{`"iss`":`"$issuer`",`"aud`":`"$(Get-AzdValue 'API_CLIENT_ID')`",`"exp`":$expires}"
     return "$header.$payload.not-a-real-signature"
 }
 
@@ -145,17 +162,25 @@ $runId = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
 $missingId = 999999999
 Write-Host "Smoke test of $BaseUrl ($runId)`n" -ForegroundColor Cyan
 
+# ---------- 0. The API itself, without the proxy ----------
+Write-Host "Direct calls to the API ($ApiUrl)" -ForegroundColor Cyan
+Test-Step "API: health check (wakes the API up)" GET "/health" 200 -Root $ApiUrl -Check {
+    param($r) if ($r.Text -ne "Healthy") { "body is '$($r.Text)', expected 'Healthy'" }
+} | Out-Null
+Test-Step "API: read quotes without a proxy token" GET "/api/quotes" 401 -Root $ApiUrl | Out-Null
+Test-Step "API: read quotes with a forged proxy token" GET "/api/quotes" 401 -Root $ApiUrl -ProxyToken (New-FakeEntraToken) | Out-Null
+
 # ---------- 1. Public endpoints (no token) ----------
-Write-Host "Public endpoints" -ForegroundColor Cyan
-Test-Step "Health check (wakes the app up)" GET "/health" 200 -Check {
+Write-Host "`nPublic endpoints, through the proxy" -ForegroundColor Cyan
+Test-Step "Proxy: health check" GET "/health" 200 -Check {
     param($r) if ($r.Text -ne "Healthy") { "body is '$($r.Text)', expected 'Healthy'" }
 } | Out-Null
 Test-Step "List quotes, default paging" GET "/api/quotes" 200 -Check {
     param($r) if ($r.Json.page -ne 1 -or $r.Json.size -ne 10 -or $null -eq $r.Json.totalCount) { "paged shape is wrong: $($r.Text)" }
 } | Out-Null
-$list = Test-Step "List quotes, page 1 size 5" GET "/api/quotes?page=1&size=5" 200 -Check {
+Test-Step "List quotes, page 1 size 5" GET "/api/quotes?page=1&size=5" 200 -Check {
     param($r) if (@($r.Json.items).Count -gt 5) { "more than 5 items" }
-}
+} | Out-Null
 Test-Step "Paging: page 0 is rejected" GET "/api/quotes?page=0&size=5" 400 | Out-Null
 Test-Step "Paging: size 101 is rejected" GET "/api/quotes?page=1&size=101" 400 | Out-Null
 Test-Step "Quote that does not exist" GET "/api/quotes/$missingId" 404 | Out-Null
@@ -200,12 +225,12 @@ if (-not $token) {
         } | Out-Null
     }
 
-    # Someone else's quote: deleting it must give 403. Only quotes that are not ours are used.
-    $other = @($list.Json.items) | Where-Object { $_.author -ne "Smoke Test" } | Select-Object -First 1
-    if ($other) {
-        Test-Step "Delete someone else's quote" DELETE "/api/quotes/$($other.id)" 403 -Token $token | Out-Null
+    # Someone else's quote: deleting it must give 403. The API does not tell who owns a quote, so
+    # the script cannot choose one by itself: if it chose wrong, a real quote would be deleted.
+    if ($OtherQuoteId -gt 0) {
+        Test-Step "Delete someone else's quote" DELETE "/api/quotes/$OtherQuoteId" 403 -Token $token | Out-Null
     } else {
-        Skip-Step "Delete someone else's quote" DELETE "/api/quotes/{id}" "no quote from another user on page 1"
+        Skip-Step "Delete someone else's quote" DELETE "/api/quotes/{id}" "no -OtherQuoteId given (the automated tests check this rule)"
     }
 
     # ---------- 5. Collections ----------
@@ -287,7 +312,8 @@ $commit = try { (git rev-parse --short HEAD 2>$null) } catch { "" }
 $lines = @(
     "# Smoke test results",
     "",
-    "- URL: $BaseUrl",
+    "- Proxy URL: $BaseUrl",
+    "- API URL: $ApiUrl",
     "- Run at (UTC): $runId",
     "- Git commit: $commit",
     "- PASS $passed, FAIL $failed, SKIP $skipped",

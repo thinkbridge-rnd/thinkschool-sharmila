@@ -49,6 +49,15 @@ param seedUserEmail string = ''
 @description('Password of the smoke-test user. Empty = no user is seeded.')
 param seedUserPassword string = ''
 
+// Week 3 day 5: the website, its proxy and the Managed Identity between the proxy and the API.
+@minLength(36)
+@maxLength(36)
+@description('Client ID of the "QuotesAPI" app registration in the tenant of this subscription. Not a secret.')
+param apiClientId string
+
+@description('Custom domain of the website, without https://. Empty = only the default Azure address.')
+param customDomain string = ''
+
 resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
   name: appInsightsName
   scope: resourceGroup(appInsightsResourceGroup)
@@ -84,6 +93,8 @@ module resources 'resources.bicep' = {
     appInsightsConnectionString: appInsights.properties.ConnectionString
     seedUserEmail: seedUserEmail
     seedUserPassword: seedUserPassword
+    apiClientId: apiClientId
+    customDomain: customDomain
   }
 }
 
@@ -103,3 +114,9 @@ output AZURE_RESOURCE_GROUP string = rg.name
 output AZURE_CONTAINER_REGISTRY_ENDPOINT string = resources.outputs.registryLoginServer
 output SERVICE_API_NAME string = resources.outputs.apiName
 output SERVICE_API_URI string = resources.outputs.apiUri
+output SERVICE_PROXY_NAME string = resources.outputs.proxyName
+output SERVICE_PROXY_URI string = resources.outputs.proxyUri
+// Week 3 day 5: needed once in .github/workflows/deploy-web.yml. None of these is a secret.
+output WEBSITE_URI string = resources.outputs.websiteUri
+output STATIC_WEB_APP_NAME string = resources.outputs.websiteName
+output GITHUB_DEPLOY_CLIENT_ID string = resources.outputs.githubDeployClientId

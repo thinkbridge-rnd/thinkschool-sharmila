@@ -15,3 +15,11 @@ services:
     host: containerapp
     # There is no Dockerfile: like in piece 2, the image is built by the .NET SDK
     # (dotnet publish with container support), using the settings in QuotesApi.csproj.
+
+  # Week 3 day 5: the proxy between the website and the API. It has a Managed Identity, so it can
+  # call the API without a client secret. The website itself is deployed by GitHub Actions
+  # (.github/workflows/deploy-web.yml), not by azd.
+  proxy:
+    project: ./QuotesProxy
+    language: dotnet
+    host: containerapp
