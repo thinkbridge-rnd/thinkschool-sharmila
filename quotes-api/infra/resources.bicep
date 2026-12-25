@@ -67,8 +67,11 @@ param customDomain string = ''
 @description('Region of the Static Web App. It is not offered in Central India; its files are served worldwide anyway.')
 param websiteLocation string = 'eastasia'
 
-@description('The GitHub repository that may deploy the website, as owner/name.')
-param githubRepository string = 'thinkbridge-rnd/thinkschool-sharmila'
+// GitHub puts the numeric ids of the owner and the repository in the token (owner@id/name@id).
+// The plain names are not enough: Azure compares the whole text and refuses the sign-in.
+// The exact text is in the log of the "Sign in to Azure with OIDC" step ("subject claim").
+@description('The GitHub repository that may deploy the website, as owner@id/name@id.')
+param githubRepository string = 'thinkbridge-rnd@161419152/thinkschool-sharmila@1488446053'
 
 @description('Only workflow runs on these branches can sign in to Azure.')
 param githubBranches array = [
