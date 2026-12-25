@@ -61,15 +61,16 @@
     }
   }
 
-  <nav class="paging" aria-label="Quote pages">
-    <button type="button" (click)="previousPage()" [disabled]="isFirstPage() || state.status() === 'loading'">
-      Previous
-    </button>
-    @if (state.hasLoaded()) {
+  <!-- Only after the first answer: under "Loading quotes…" the quotes would push it down. -->
+  @if (state.hasLoaded()) {
+    <nav class="paging" aria-label="Quote pages">
+      <button type="button" (click)="previousPage()" [disabled]="isFirstPage() || state.status() === 'loading'">
+        Previous
+      </button>
       <span>Page {{ page() }} of {{ state.totalPages() }} ({{ state.totalCount() }} quotes)</span>
-    }
-    <button type="button" (click)="nextPage()" [disabled]="isLastPage() || state.status() === 'loading'">
-      Next
-    </button>
-  </nav>
+      <button type="button" (click)="nextPage()" [disabled]="isLastPage() || state.status() === 'loading'">
+        Next
+      </button>
+    </nav>
+  }
 </section>
