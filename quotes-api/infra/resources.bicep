@@ -79,6 +79,24 @@ param githubBranches array = [
   'week-3-day-5-piece-1'
 ]
 
+// The database without a password: the API signs in to Azure SQL with its Managed Identity.
+@description('Object ID of the Microsoft Entra user who is admin of the SQL server. Empty = no Entra admin.')
+param sqlEntraAdminObjectId string = ''
+
+@description('Name of that user, only shown in the portal.')
+param sqlEntraAdminLogin string = ''
+
+// Stay on "password" until infra/sql-managed-identity.sql has been run: before that, the
+// identity has no access to the database and the API would not start.
+@description('How the API signs in to the database.')
+@allowed([
+  'password'
+  'managedIdentity'
+])
+param sqlAuth string = 'password'
+
+var useSqlManagedIdentity = sqlAuth == 'managedIdentity'
+
 var useExistingEnvironment = !empty(existingEnvironmentName)
 
 // A Container App secret cannot have an empty value, so the seed secret and its three
@@ -171,6 +189,18 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
   }
 }
 
+// Only an Entra admin can give a Managed Identity access to a database.
+resource sqlEntraAdmin 'Microsoft.Sql/servers/administrators@2023-08-01-preview' = if (!empty(sqlEntraAdminObjectId)) {
+  parent: sqlServer
+  name: 'ActiveDirectory'
+  properties: {
+    administratorType: 'ActiveDirectory'
+    login: sqlEntraAdminLogin
+    sid: sqlEntraAdminObjectId
+    tenantId: subscription().tenantId
+  }
+}
+
 // The special 0.0.0.0 - 0.0.0.0 rule means "allow connections from Azure services",
 // which includes the Container App. Your own PC is NOT allowed by this rule.
 resource allowAzureServices 'Microsoft.Sql/servers/firewallRules@2023-08-01-preview' = {
@@ -206,6 +236,30 @@ resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
 // Connect Timeout=60: a paused serverless database needs time to wake up. With the default
 // 15 seconds, the migrations at startup could time out and the container would restart.
 var sqlConnectionString = 'Server=tcp:${sqlServer.properties.fullyQualifiedDomainName},1433;Database=${sqlDatabase.name};User ID=${sqlAdminLogin};Password=${sqlAdminPassword};Encrypt=True;TrustServerCertificate=False;Connect Timeout=60;'
+
+// The same database without a password. "User Id" is the client ID of the API's Managed Identity;
+// the SQL client asks Azure for a token by itself. Nothing in this text is a secret.
+var sqlManagedIdentityConnectionString = 'Server=tcp:${sqlServer.properties.fullyQualifiedDomainName},1433;Database=${sqlDatabase.name};Authentication=Active Directory Managed Identity;User Id=${identity.properties.clientId};Encrypt=True;TrustServerCertificate=False;Connect Timeout=60;'
+
+var sqlSecrets = useSqlManagedIdentity ? [] : [
+  {
+    name: 'sql-connection-string'
+    value: sqlConnectionString
+  }
+]
+
+// "__" stands for ":" -> ConnectionStrings:Quotes, the same name run-container.ps1 uses locally.
+var sqlEnv = useSqlManagedIdentity ? [
+  {
+    name: 'ConnectionStrings__Quotes'
+    value: sqlManagedIdentityConnectionString
+  }
+] : [
+  {
+    name: 'ConnectionStrings__Quotes'
+    secretRef: 'sql-connection-string'
+  }
+]
 
 // ---------- Container Apps environment ----------
 resource containerAppsEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' = if (!useExistingEnvironment) {
@@ -259,10 +313,6 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
       // environment variables below. They are never in the image or in git.
       secrets: concat([
         {
-          name: 'sql-connection-string'
-          value: sqlConnectionString
-        }
-        {
           name: 'jwt-signing-key'
           value: jwtSigningKey
         }
@@ -270,7 +320,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
           name: 'appinsights-connection-string'
           value: appInsightsConnectionString
         }
-      ], seedUserSecrets)
+      ], sqlSecrets, seedUserSecrets)
     }
     template: {
       containers: [
@@ -284,12 +334,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
             memory: '1Gi'
           }
           env: concat([
-            // "__" stands for ":" -> ConnectionStrings:Quotes and Jwt:SigningKey,
-            // the same names run-container.ps1 uses locally.
-            {
-              name: 'ConnectionStrings__Quotes'
-              secretRef: 'sql-connection-string'
-            }
+            // "__" stands for ":" -> Jwt:SigningKey, the same name run-container.ps1 uses locally.
             {
               name: 'Jwt__SigningKey'
               secretRef: 'jwt-signing-key'
@@ -323,7 +368,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
               name: 'Entra__Audience'
               value: apiClientId
             }
-          ], seedUserEnv)
+          ], sqlEnv, seedUserEnv)
         }
       ]
       scale: {
@@ -482,6 +527,8 @@ resource githubCanDeployWebsite 'Microsoft.Authorization/roleAssignments@2022-04
   }
 }
 
+// The user name to use in infra/sql-managed-identity.sql.
+output apiIdentityName string = identity.name
 output registryLoginServer string = registry.properties.loginServer
 output apiName string = api.name
 output apiUri string = 'https://${api.properties.configuration.ingress.fqdn}'

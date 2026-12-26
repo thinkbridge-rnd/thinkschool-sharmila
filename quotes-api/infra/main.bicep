@@ -58,6 +58,16 @@ param apiClientId string
 @description('Custom domain of the website, without https://. Empty = only the default Azure address.')
 param customDomain string = ''
 
+// The database without a password (see resources.bicep).
+param sqlEntraAdminObjectId string = ''
+param sqlEntraAdminLogin string = ''
+
+@allowed([
+  'password'
+  'managedIdentity'
+])
+param sqlAuth string = 'password'
+
 resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
   name: appInsightsName
   scope: resourceGroup(appInsightsResourceGroup)
@@ -95,6 +105,9 @@ module resources 'resources.bicep' = {
     seedUserPassword: seedUserPassword
     apiClientId: apiClientId
     customDomain: customDomain
+    sqlEntraAdminObjectId: sqlEntraAdminObjectId
+    sqlEntraAdminLogin: sqlEntraAdminLogin
+    sqlAuth: sqlAuth
   }
 }
 
@@ -120,3 +133,4 @@ output SERVICE_PROXY_URI string = resources.outputs.proxyUri
 output WEBSITE_URI string = resources.outputs.websiteUri
 output STATIC_WEB_APP_NAME string = resources.outputs.websiteName
 output GITHUB_DEPLOY_CLIENT_ID string = resources.outputs.githubDeployClientId
+output API_IDENTITY_NAME string = resources.outputs.apiIdentityName
