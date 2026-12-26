@@ -19,8 +19,8 @@ Run it from PowerShell, in the folder week-1/day-5/piece-6:
 param(
     [string]$BaseUrl = "http://localhost:5000",
     [string]$Instance = "https://login.microsoftonline.invalid/",
-    [string]$TenantId = "f9c811f3-cca4-46d0-8029-7887ef73e02f",
-    [string]$Audience = "a0ac3afb-2d63-4f23-8745-eefeefa30300",
+    [string]$TenantId = "896b4dab-da04-4987-83bf-dc75bf0130b4",
+    [string]$Audience = "60256251-6d65-49f0-a7ce-d4adccc96f91",
     [int]$Calls = 2
 )
 

@@ -1,0 +1,94 @@
+# Tests, builds and deploys quotes-web to Azure Static Web Apps.
+#
+# No secret is stored in GitHub:
+# - azure/login uses OIDC. GitHub signs a short-lived token for this run, and Azure trusts it because
+#   infra/resources.bicep names this repository and these branches (githubCredentials).
+# - The upload needs the deployment token of the Static Web App. It is read from Azure during the
+#   run, hidden in the log, and gone when the run ends.
+name: Deploy web
+
+on:
+  push:
+    # Only these branches are trusted by Azure. The same list is in infra/resources.bicep.
+    branches: [main, week-3-day-5-piece-1]
+    paths:
+      - "quotes-web/**"
+      - ".github/workflows/deploy-web.yml"
+  # Adds a "Run workflow" button, once this file is on main.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Lets this workflow ask GitHub for the OIDC token.
+  id-token: write
+
+# Two deployments at the same time could leave the older version online.
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+env:
+  # IDs and names, not secrets. They are printed by "azd env get-values" after "azd up".
+  AZURE_TENANT_ID: 896b4dab-da04-4987-83bf-dc75bf0130b4
+  AZURE_SUBSCRIPTION_ID: febc180f-929c-411b-9472-3babec7c3453
+  # The identity GitHub signs in as (GITHUB_DEPLOY_CLIENT_ID).
+  AZURE_CLIENT_ID: f1d735d1-b6b2-4b71-8482-14db98be6dde
+  STATIC_WEB_APP_NAME: swa-quotes-cbqpdjthkb5ga
+  RESOURCE_GROUP: rg-quotes-dev
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        working-directory: quotes-web
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: quotes-web/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      # A failing test stops the deployment.
+      - name: Test
+        run: npx ng test --watch=false
+
+      - name: Build
+        run: npx ng build
+
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Read the deployment token
+        id: swa
+        run: |
+          token=$(az staticwebapp secrets list \
+            --name "$STATIC_WEB_APP_NAME" --resource-group "$RESOURCE_GROUP" \
+            --query "properties.apiKey" --output tsv)
+          # From here on GitHub replaces the value with *** in the log.
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          action: upload
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          # Already built above, so only upload the finished files.
+          app_location: quotes-web/dist/quotes-web/browser
+          skip_app_build: true
+          skip_api_build: true

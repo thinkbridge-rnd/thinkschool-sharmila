@@ -12,6 +12,7 @@ import {
 } from '@angular/router';
 import { API_BASE_URL } from './api.config';
 import { routes } from './app.routes';
+import { environment } from '../environments/environment';
 import { authInterceptor } from './shared/http/auth.interceptor';
 import { errorInterceptor } from './shared/http/error.interceptor';
 import { retryInterceptor } from './shared/http/retry.interceptor';
@@ -40,7 +41,7 @@ export const appConfig: ApplicationConfig = {
       withFetch(),
       withInterceptors([errorInterceptor, authInterceptor, retryInterceptor]),
     ),
-    // `dotnet run` in quotes-api/QuotesApi listens here (no launchSettings.json, so the .NET default).
-    { provide: API_BASE_URL, useValue: 'http://localhost:5000' },
+    // The local API while developing, the proxy in Azure on the live website.
+    { provide: API_BASE_URL, useValue: environment.apiBaseUrl },
   ],
 };

@@ -9,6 +9,11 @@
   --muted: #5b6072;
 }
 
+/* Always keep room for the scrollbar, so the page does not move sideways when it appears. */
+html {
+  scrollbar-gutter: stable;
+}
+
 * {
   box-sizing: border-box;
 }

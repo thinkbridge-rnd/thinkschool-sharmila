@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { QuoteDetailComponent } from './quote-detail.component';
 import { API_BASE_URL } from '../api.config';
+import { AuthService } from '../auth/auth.service';
 import { QuoteDetails } from './quote.models';
 import { authInterceptor } from '../shared/http/auth.interceptor';
 import { errorInterceptor } from '../shared/http/error.interceptor';
@@ -151,6 +152,109 @@ describe('QuoteDetailComponent', () => {
     await fixture.whenStable();
     expect(text()).toContain('Five');
     expect(component.error()).toBeNull();
+  });
+
+  describe('delete', () => {
+    const button = (label: string) =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === label,
+      );
+
+    async function click(label: string): Promise<void> {
+      button(label)!.click();
+      await fixture.whenStable();
+    }
+
+    async function openSignedIn(id: number): Promise<void> {
+      TestBed.inject(AuthService).login({ email: 'a@b.c', password: 'x' }).subscribe();
+      http
+        .expectOne(`${BASE_URL}/api/auth/login`)
+        .flush({ access_token: 't', refresh_token: 'r', expires_in: 900 });
+      await openQuote(`${id}`);
+      http.expectOne(url(id)).flush(details(id, `Text ${id}`));
+      await fixture.whenStable();
+    }
+
+    /** Clicks through the question and answers the DELETE with an error. */
+    async function deleteFails(id: number, status: number): Promise<void> {
+      await openSignedIn(id);
+      await click('Delete quote');
+      await click('Yes, delete');
+      http.expectOne(url(id)).flush(null, { status, statusText: 'x' });
+      await fixture.whenStable();
+    }
+
+    it('shows no button to a visitor who is not signed in', async () => {
+      await openQuote('1');
+      http.expectOne(url(1)).flush(details(1, 'x'));
+      await fixture.whenStable();
+      expect(button('Delete quote')).toBeUndefined();
+    });
+
+    it('asks first, and Cancel sends nothing', async () => {
+      await openSignedIn(1);
+      await click('Delete quote');
+      expect(text()).toContain('Delete this quote?');
+      http.expectNone(url(1));
+
+      await click('Cancel');
+      expect(text()).not.toContain('Delete this quote?');
+      expect(button('Delete quote')).toBeDefined();
+      http.expectNone(url(1));
+    });
+
+    it('a second click while deleting sends no second request', async () => {
+      await openSignedIn(1);
+      await click('Delete quote');
+      await click('Yes, delete');
+      expect(text()).toContain('Deleting…');
+      component.confirmDelete();
+      http.expectOne(url(1)).flush(null, { status: 403, statusText: 'x' });
+    });
+
+    it('403: explains it and keeps the quote', async () => {
+      await deleteFails(1, 403);
+      expect(text()).toContain('You can only delete your own quotes.');
+      expect(text()).toContain('Text 1');
+      expect(button('Delete quote')).toBeDefined();
+    });
+
+    it('401: signs out and offers a sign-in that comes back to this quote', async () => {
+      await deleteFails(1, 401);
+      expect(text()).toContain('Your sign-in has expired.');
+      expect(button('Delete quote')).toBeUndefined();
+      const link = (fixture.nativeElement as HTMLElement).querySelector('[role=alert] a');
+      expect(link?.getAttribute('href')).toBe('/sign-in?returnUrl=%2Fquotes%2F1');
+    });
+
+    it('404: says the quote was already deleted and hides it', async () => {
+      await deleteFails(1, 404);
+      expect(text()).toContain('This quote was already deleted.');
+      expect(text()).not.toContain('Text 1');
+      expect(button('Try again')).toBeUndefined();
+    });
+
+    it('500: the user can try again', async () => {
+      await deleteFails(1, 500);
+      expect(text()).toContain('could not be deleted (error 500)');
+      expect(button('Delete quote')).toBeDefined();
+    });
+
+    it('another quote opened while deleting: no error of the old quote on the new one', async () => {
+      await openSignedIn(1);
+      await click('Delete quote');
+      await click('Yes, delete');
+      const request = http.expectOne(url(1));
+
+      await openQuote('2');
+      http.expectOne(url(2)).flush(details(2, 'Text 2'));
+      expect(request.cancelled).toBe(false); // the user said yes, so it goes on
+
+      request.flush(null, { status: 403, statusText: 'x' });
+      await fixture.whenStable();
+      expect(text()).toContain('Text 2');
+      expect(text()).not.toContain('You can only delete');
+    });
   });
 
   it('has a link back to the list', async () => {

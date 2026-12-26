@@ -37,7 +37,7 @@ export class App {
   }
 
   signOut(): void {
-    this.auth.clearToken();
+    this.auth.signOut();
     void this.router.navigateByUrl('/');
   }
 }

@@ -35,6 +35,14 @@ public static class AuthExtensions
                 "and Entra:Instance must be an https address.")
             .ValidateOnStart();
 
+        // Read the "ProxyAuth" section. Turned on without a client ID, the app does not start.
+        services.AddOptions<ProxyAuthOptions>()
+            .Bind(configuration.GetSection(ProxyAuthOptions.SectionName))
+            .Validate(o => o.IsValid(),
+                "ProxyAuth:ClientId must be the client ID (a GUID) of the proxy's Managed Identity " +
+                "when ProxyAuth:Required is true.")
+            .ValidateOnStart();
+
         // SINGLETON: TokenService only holds the options, the clock and the signing key.
         // It reads JwtOptions through IOptionsMonitor, the options interface made for singletons
         // (see TokenService).
@@ -60,7 +68,9 @@ public static class AuthExtensions
                 };
             })
             .AddJwtBearer(AuthSchemes.Local)
-            .AddJwtBearer(AuthSchemes.Entra);
+            .AddJwtBearer(AuthSchemes.Entra)
+            // Never picked by the selector: only ProxyTokenMiddleware asks for it, by name.
+            .AddJwtBearer(AuthSchemes.Proxy);
 
         // LOCAL scheme: unchanged from Day 2.
         // The bearer options are filled in from JwtOptions when they are first needed,
@@ -105,7 +115,38 @@ public static class AuthExtensions
         services.AddEntraMetadataHttpClient();
 
         // ENTRA scheme: trusts tokens that Microsoft Entra ID issued for this API.
-        services.AddOptions<JwtBearerOptions>(AuthSchemes.Entra)
+        services.AddEntraTokenChecks(AuthSchemes.Entra);
+
+        // PROXY scheme: exactly the same checks, because Entra ID signs Managed Identity tokens too.
+        // Only the place of the token is different: its own header instead of Authorization.
+        services.AddEntraTokenChecks(AuthSchemes.Proxy);
+        services.Configure<JwtBearerOptions>(AuthSchemes.Proxy, bearer =>
+            bearer.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var token = context.Request.Headers[ProxyTokenMiddleware.HeaderName].ToString();
+                    if (string.IsNullOrWhiteSpace(token))
+                        // Stop here. Without NoResult the handler would read the Authorization
+                        // header, and a USER's token could pass as the proxy's token.
+                        context.NoResult();
+                    else
+                        context.Token = token;
+
+                    return Task.CompletedTask;
+                }
+            });
+
+        // Authorization (the policies) is set up in Program.cs, apart from authentication:
+        // this method answers "who is calling?", the policies answer "can they do this?".
+
+        return services;
+    }
+
+    /// <summary>The checks for a token signed by Entra ID, used by the Entra and the Proxy scheme.</summary>
+    private static void AddEntraTokenChecks(this IServiceCollection services, string scheme)
+    {
+        services.AddOptions<JwtBearerOptions>(scheme)
             .Configure<IOptions<EntraOptions>, IHttpClientFactory>((bearer, entraOptions, httpClientFactory) =>
             {
                 var entra = entraOptions.Value;
@@ -148,10 +189,5 @@ public static class AuthExtensions
                     ClockSkew = TimeSpan.FromMinutes(1)
                 };
             });
-
-        // Authorization (the policies) is set up in Program.cs, apart from authentication:
-        // this method answers "who is calling?", the policies answer "can they do this?".
-
-        return services;
     }
 }

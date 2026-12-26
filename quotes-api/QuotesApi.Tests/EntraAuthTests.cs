@@ -250,7 +250,7 @@ public class EntraAuthTests
 /// </summary>
 public class JwtSchemeSelectorTests
 {
-    private const string EntraIssuer = "https://login.microsoftonline.com/f9c811f3-cca4-46d0-8029-7887ef73e02f/v2.0";
+    private const string EntraIssuer = "https://login.microsoftonline.com/896b4dab-da04-4987-83bf-dc75bf0130b4/v2.0";
 
     private static string UnsignedTokenWithIssuer(string issuer) =>
         // The selector only reads "iss"; signing does not matter for choosing the scheme.
@@ -270,7 +270,7 @@ public class JwtSchemeSelectorTests
     [Theory]
     [InlineData("QuotesApi")]                                                              // our own tokens
     [InlineData("https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0")] // another tenant
-    [InlineData("https://sts.windows.net/f9c811f3-cca4-46d0-8029-7887ef73e02f/")]          // v1 token of our tenant
+    [InlineData("https://sts.windows.net/896b4dab-da04-4987-83bf-dc75bf0130b4/")]          // v1 token of our tenant
     [InlineData("https://evil.example.com")]
     public void Any_other_issuer_goes_to_Local(string issuer) =>
         Assert.Equal(AuthSchemes.Local,

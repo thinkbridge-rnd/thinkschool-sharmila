@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UserSecretsId>e276840c-bb38-44fc-9438-9868ada8b2bd</UserSecretsId>
+  </PropertyGroup>
+
+  <!-- Container image, built by the .NET SDK without a Dockerfile, the same way as QuotesApi.
+       The app listens on port 8080 inside the container. -->
+  <PropertyGroup>
+    <ContainerRepository>quotes-proxy</ContainerRepository>
+    <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:10.0-alpine</ContainerBaseImage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Gets the token of the Managed Identity. Same version as in QuotesApi. -->
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+  </ItemGroup>
+
+</Project>

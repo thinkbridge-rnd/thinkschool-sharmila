@@ -44,6 +44,12 @@ blockquote {
   color: #8a1c1c;
 }
 
+/* The error of a failed delete, below the collections. */
+.collections + .error,
+.hint + .error {
+  margin-top: 1rem;
+}
+
 .collections {
   margin: 0;
   padding-left: 1.25rem;
@@ -52,4 +58,43 @@ blockquote {
 .back {
   display: inline-block;
   color: var(--accent);
+}
+
+button {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.danger {
+  margin-top: 1rem;
+  border-color: #8a1c1c;
+  color: #8a1c1c;
+}
+
+.confirm {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.confirm p {
+  margin: 0 0 0.75rem;
+}
+
+.confirm .danger {
+  margin-top: 0;
+  margin-right: 0.5rem;
+  background: #8a1c1c;
+  color: #fff;
 }

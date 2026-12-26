@@ -187,6 +187,9 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
  // Must run before authentication: the browser's preflight (OPTIONS) request carries no token,
 // and it must get the CORS headers instead of a 401.
 app.UseCors("AngularDev");
+// Does the call come from our proxy? Only checked when ProxyAuth:Required is true (in Azure).
+// Before UseAuthentication: a call that did not come through the proxy is refused at once.
+app.UseMiddleware<ProxyTokenMiddleware>();
 // Who is calling? (reads and checks the "Authorization: Bearer <token>" header)
 app.UseAuthentication();
 

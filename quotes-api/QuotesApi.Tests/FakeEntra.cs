@@ -33,16 +33,22 @@ public sealed class FakeEntra : IDisposable
 
     public void UseIn(IWebHostBuilder builder) =>
         builder.ConfigureServices(services =>
-            services.AddOptions<JwtBearerOptions>(AuthSchemes.Entra)
-                .Configure<IOptions<EntraOptions>>((bearer, entraOptions) =>
-                {
-                    // No Authority: nothing is downloaded. Configuration is what the download
-                    // would have returned: the issuer and the public signing key.
-                    bearer.Authority = null;
-                    var configuration = new OpenIdConnectConfiguration { Issuer = entraOptions.Value.Issuer };
-                    configuration.SigningKeys.Add(SigningKey);
-                    bearer.Configuration = configuration;
-                }));
+        {
+            // Entra signs the users' tokens and the proxy's Managed Identity token with the same keys.
+            foreach (var scheme in new[] { AuthSchemes.Entra, AuthSchemes.Proxy })
+            {
+                services.AddOptions<JwtBearerOptions>(scheme)
+                    .Configure<IOptions<EntraOptions>>((bearer, entraOptions) =>
+                    {
+                        // No Authority: nothing is downloaded. Configuration is what the download
+                        // would have returned: the issuer and the public signing key.
+                        bearer.Authority = null;
+                        var configuration = new OpenIdConnectConfiguration { Issuer = entraOptions.Value.Issuer };
+                        configuration.SigningKeys.Add(SigningKey);
+                        bearer.Configuration = configuration;
+                    });
+            }
+        });
 
     /// <summary>The scopes the real app registration exposes (Expose an API in the Azure portal).</summary>
     public const string DefaultScopes = "quotes.read quotes.write";
@@ -82,6 +88,35 @@ public sealed class FakeEntra : IDisposable
             },
             SigningCredentials = signingCredentials
                 ?? new SigningCredentials(SigningKey, SecurityAlgorithms.RsaSha256)
+        };
+
+        return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(descriptor);
+    }
+
+    /// <summary>
+    /// A token shaped like the one Entra gives a Managed Identity: "azp" is the client ID of the
+    /// identity, and there is no "scp", because no user is signed in.
+    /// </summary>
+    public string CreateManagedIdentityToken(
+        EntraOptions entra, string clientId, string? audience = null, DateTimeOffset? issuedAt = null)
+    {
+        var now = (issuedAt ?? DateTimeOffset.UtcNow).UtcDateTime;
+
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Issuer = entra.Issuer,
+            Audience = audience ?? entra.Audience,
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = now.AddHours(1),
+            Claims = new Dictionary<string, object>
+            {
+                ["tid"] = entra.TenantId,
+                ["oid"] = Guid.NewGuid().ToString(),
+                ["azp"] = clientId,
+                ["ver"] = "2.0"
+            },
+            SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.RsaSha256)
         };
 
         return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(descriptor);
