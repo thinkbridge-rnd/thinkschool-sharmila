@@ -112,10 +112,70 @@ describe('App', () => {
     await click('Sign in');
     await signIn();
     await click('Sign out');
+
+    // The API must cancel the refresh token that belongs to this sign-in.
+    const logout = http.expectOne('http://api.test/api/auth/logout');
+    expect(logout.request.method).toBe('POST');
+    expect(logout.request.body).toEqual({ refresh_token: 'r' });
+    expect(logout.request.keepalive).toBe(true);
+
+    // Signed out BEFORE the API has answered.
     expect(TestBed.inject(AuthService).isSignedIn()).toBe(false);
     expect(url()).toBe('/');
     await click('Create quote');
     expect(url()).toBe('/sign-in?returnUrl=%2Fquotes%2Fnew');
+  });
+
+  it('Sign out also works when the API is down', async () => {
+    await click('Sign in');
+    await signIn();
+    await click('Sign out');
+    http
+      .expectOne('http://api.test/api/auth/logout')
+      .error(new ProgressEvent('error'), { status: 0 });
+    await fixture.whenStable();
+    expect(TestBed.inject(AuthService).isSignedIn()).toBe(false);
+    expect(url()).toBe('/');
+  });
+
+  it('deletes a quote and goes back to the same page of the list, without that quote', async () => {
+    const items = [1, 2].map((id) => ({
+      id,
+      author: `Author ${id}`,
+      text: `Text ${id}`,
+      createdAt: '2026-12-14T20:00:00',
+      savedInCollections: 0,
+    }));
+    await click('Sign in');
+    await signIn();
+    await open('/quotes?page=2');
+    http
+      .expectOne((r) => r.url.endsWith('/api/quotes'))
+      .flush({ items, page: 2, size: 10, totalCount: 12 });
+    await fixture.whenStable();
+
+    find('a.quote-link')!.click();
+    await fixture.whenStable();
+    http.expectOne('http://api.test/api/quotes/1').flush({ ...items[0], collections: [] });
+    await fixture.whenStable();
+
+    find('app-quote-detail button.danger')!.click();
+    await fixture.whenStable();
+    find('app-quote-detail .confirm button.danger')!.click();
+    await fixture.whenStable();
+    const request = http.expectOne('http://api.test/api/quotes/1');
+    expect(request.request.method).toBe('DELETE');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer t');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+
+    expect(url()).toBe('/quotes?page=2');
+    // The list is loading again, and the deleted quote is already gone.
+    expect(page.querySelectorAll('li.quote').length).toBe(1);
+    expect(find('app-quote-list')?.textContent).not.toContain('Text 1');
+    http
+      .expectOne((r) => r.url.endsWith('/api/quotes'))
+      .flush({ items: [items[1]], page: 2, size: 10, totalCount: 11 });
   });
 
   it('expired token: signs in again on the same page and keeps the typed quote', async () => {

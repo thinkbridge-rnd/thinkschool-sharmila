@@ -16,7 +16,7 @@ export const PAGE_SIZE = 10;
  * destroyed when a quote is opened, so state kept in the component would be lost. Here it stays.
  *
  * Only this service can change the state. The signals are private, and everyone else gets a
- * read-only version, so every change goes through load() or setSearchTerm().
+ * read-only version, so every change goes through load(), remove() or setSearchTerm().
  *
  * The page number is NOT kept here: the URL (?page=) owns it. A second copy could disagree
  * with the URL after a refresh or browser Back.
@@ -73,6 +73,17 @@ export class QuotesStateService {
 
   setSearchTerm(term: string): void {
     this._searchTerm.set(term);
+  }
+
+  /**
+   * Takes a deleted quote off the list. Without this, going back to the list would show it
+   * until the new answer arrives, because load() keeps the old list on the screen.
+   */
+  remove(id: number): void {
+    if (this._quotes().some((quote) => quote.id === id)) {
+      this._quotes.update((quotes) => quotes.filter((quote) => quote.id !== id));
+      this._totalCount.update((count) => count - 1);
+    }
   }
 
   /**

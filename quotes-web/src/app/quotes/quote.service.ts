@@ -51,6 +51,14 @@ export class QuoteService {
   createQuote(request: CreateQuoteRequest): Observable<QuoteResponse> {
     return this.http.post<QuoteResponse>(`${this.baseUrl}/api/quotes`, request);
   }
+
+  /**
+   * DELETE /api/quotes/{id}. Needs a token, which authInterceptor adds. 204 = deleted.
+   * 401 = no or expired token, 403 = someone else's quote, 404 = unknown or already deleted.
+   */
+  deleteQuote(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/api/quotes/${id}`);
+  }
 }
 
 /**

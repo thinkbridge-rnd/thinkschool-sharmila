@@ -93,6 +93,16 @@ describe('QuotesStateService', () => {
     expect(ids()).toEqual([1]);
   });
 
+  it('remove() takes a deleted quote off the list and lowers the count once', () => {
+    state.load(1);
+    requests[0].answer.next(result(1, [quote(1), quote(2)], 2));
+
+    state.remove(1);
+    state.remove(1); // already gone
+    expect(ids()).toEqual([2]);
+    expect(state.totalCount()).toBe(1);
+  });
+
   it('RACE: a late answer for an old page is ignored', () => {
     state.load(1);
     state.load(2);

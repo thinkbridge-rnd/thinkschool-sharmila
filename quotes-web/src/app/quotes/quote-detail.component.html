@@ -29,5 +29,30 @@
         }
       </ul>
     }
+
+    @if (deleteError(); as message) {
+      <div class="message error" role="alert">
+        <p>{{ message }}</p>
+        @if (signInExpired()) {
+          <a routerLink="/sign-in" [queryParams]="{ returnUrl: '/quotes/' + q.id }">Sign in</a>
+        }
+      </div>
+    }
+
+    @if (isSignedIn()) {
+      @if (confirmingDelete()) {
+        <div class="confirm" role="group" aria-labelledby="delete-question">
+          <p id="delete-question" role="status">
+            {{ deleting() ? 'Deleting…' : 'Delete this quote? This cannot be undone.' }}
+          </p>
+          <button type="button" class="danger" [disabled]="deleting()" (click)="confirmDelete()">
+            Yes, delete
+          </button>
+          <button type="button" [disabled]="deleting()" (click)="cancelDelete()">Cancel</button>
+        </div>
+      } @else {
+        <button type="button" class="danger" (click)="askDelete()">Delete quote</button>
+      }
+    }
   }
 </article>
