@@ -109,6 +109,9 @@ My API checks the signature, tenant, audience and lifetime of the token, and tha
 - Direct call with a forged token: 401.
 - The same call through `ca-proxy-.../api/quotes`: 200 with my quotes. The API accepts only the proxy's Managed Identity token, so this proves that the token was sent.
 - `smoke-test.ps1` on the live API: 41 passed, 0 failed, 1 skipped ("delete someone else's quote", because the live API has only one user. The automated tests check it).
+- Sign-in limit: after 10 tries in one minute, the proxy answers 429 and the page says "Too many attempts".
+- Sign out: the website calls `/api/auth/logout` and gets 204, so the refresh token is cancelled.
+- Delete: I deleted a quote on the live site, and it disappeared from the list.
 - GitHub Actions: "Deploy web" and "CI" are green.
 
 Lighthouse on `/quotes`, run on Google's servers (PageSpeed Insights):
@@ -118,12 +121,13 @@ Lighthouse on `/quotes`, run on Google's servers (PageSpeed Insights):
 | Desktop, Azure address | 100 | 100 | 100 | 100 |
 | Mobile, Azure address | 98 | 100 | 100 | 100 |
 | Desktop, custom domain | 100 | 100 | 100 | 100 |
-| Mobile, custom domain | 95 | 100 | 100 | 100 |
+| Mobile, custom domain | 98 | 100 | 100 | 100 |
 
 Reports:
 
 - Azure address: https://pagespeed.web.dev/analysis/https-ambitious-mushroom-01e0b2e00-8-azurestaticapps-net-quotes/x83i8xvxrkigv1oyy9uhtb
-- Custom domain: https://pagespeed.web.dev/analysis/https-quotes-sharmila-duckdns-org-quotes/1k0fxxjpee5nvebjurqws5
+- Custom domain, mobile: https://pagespeed.web.dev/analysis/https-quotes-sharmila-duckdns-org-quotes/al3oslvfnh05hjzht2ylrf?form_factor=mobile
+- Custom domain, desktop: https://pagespeed.web.dev/analysis/https-quotes-sharmila-duckdns-org-quotes/ngr3unqkso8boydhkarev3?form_factor=desktop
 
 On my own computer the performance score was lower, because other programs were running.
 
@@ -138,7 +142,8 @@ Secrets:
 
 - The call from the website to my API uses no client secret. There is none in the repo, in GitHub or in the app settings of the website and the proxy.
 - GitHub signs in to Azure with OIDC. The deployment token is read during the run and is not stored.
-- My API still has a SQL password and a key for signing login tokens. They are secrets of the Container App, not in the repo.
+- My API signs in to the database with a Managed Identity, not a password. The SQL server still has an admin password, but my API does not use it.
+- The key for signing login tokens is a secret of the Container App, not in the repo.
 
 4. What was wrong and got fixed
 
@@ -146,6 +151,7 @@ Secrets:
 - Wrong tenant. The agent first wanted to use the Entra IDs in `appsettings.json`. They belong to my other Azure account. A Managed Identity gets its token from its own tenant, so my API would have refused it. I registered the API in the correct account.
 - The smoke test deleted one of my real quotes. It expected 403 for "someone else's quote", but the test user owned that quote. I checked `OwnerId` in the database, restored the quote, and the script no longer picks a quote by itself.
 - Desktop Lighthouse was 82, because the page jumped when the quotes loaded. Now it is 100.
+- The live site showed no quotes after a deploy. `azd up` changed the settings, but my API was not uploaded. When I tried again, my internet could not find `mcr.microsoft.com`. I ran `azd deploy api` on another connection, and it worked.
 
 5. What breaks if my API changes
 
