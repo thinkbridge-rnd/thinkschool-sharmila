@@ -87,4 +87,16 @@ describe('SignInComponent', () => {
     expect(page.querySelector('[role=alert]')?.textContent).toBe('Wrong email or password.');
     expect(TestBed.inject(AuthService).isSignedIn()).toBe(false);
   });
+
+  it('asks to wait after too many attempts', async () => {
+    type(email(), 'ada@test.com');
+    type(password(), 'wrong');
+    await submit();
+    http.expectOne(LOGIN_URL).flush(null, { status: 429, statusText: 'Too Many Requests' });
+    await fixture.whenStable();
+
+    expect(page.querySelector('[role=alert]')?.textContent).toBe(
+      'Too many attempts. Please wait one minute and try again.',
+    );
+  });
 });

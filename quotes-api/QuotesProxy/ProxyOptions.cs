@@ -20,6 +20,9 @@ public sealed class ProxyOptions
     /// <summary>Addresses of the website that may call this proxy from a browser, separated by commas.</summary>
     public string AllowedOrigins { get; set; } = string.Empty;
 
+    /// <summary>How often one visitor (one IP address) may try to sign in per minute.</summary>
+    public int LoginAttemptsPerMinute { get; set; } = 10;
+
     /// <summary>".default" means: everything this identity is allowed to do in that API.</summary>
     public string ApiScope => $"api://{ApiClientId}/.default";
 
@@ -33,5 +36,6 @@ public sealed class ProxyOptions
         Uri.TryCreate(ApiBaseUrl, UriKind.Absolute, out var api)
         && api.Scheme == Uri.UriSchemeHttps
         && Guid.TryParse(ApiClientId, out _)
-        && Guid.TryParse(ManagedIdentityClientId, out _);
+        && Guid.TryParse(ManagedIdentityClientId, out _)
+        && LoginAttemptsPerMinute > 0;
 }

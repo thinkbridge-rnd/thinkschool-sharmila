@@ -17,7 +17,7 @@ builder.Services.AddOptions<ProxyOptions>()
     .Bind(builder.Configuration.GetSection(ProxyOptions.SectionName))
     .Validate(o => o.IsValid(),
         "Proxy:ApiBaseUrl must be an https address, and Proxy:ApiClientId and " +
-        "Proxy:ManagedIdentityClientId must be GUIDs.")
+        "Proxy:ManagedIdentityClientId must be GUIDs. Proxy:LoginAttemptsPerMinute must be above 0.")
     .ValidateOnStart();
 
 builder.Services.AddProblemDetails();
@@ -50,12 +50,23 @@ builder.Services.AddOptions<CorsOptions>()
             // The browser may remember the answer for 10 minutes instead of asking every time.
             .SetPreflightMaxAge(TimeSpan.FromMinutes(10))));
 
+builder.Services.AddLoginRateLimit();
+
 var app = builder.Build();
 
+// First: from here on, RemoteIpAddress is the visitor and not Azure's own server.
+app.UseForwardedHeaders();
+
+// Before the rate limiter, so the website can also read a 429 answer.
 app.UseCors();
+app.UseRateLimiter();
 
 // Only says that this app runs. It does not wake up the API.
 app.MapGet("/health", () => "Healthy");
+
+// Signing in is forwarded like everything else, but only a few times per minute.
+app.MapPost("/api/auth/login", (HttpContext context, ApiForwarder forwarder) => forwarder.ForwardAsync(context))
+    .RequireRateLimiting(LoginRateLimit.PolicyName);
 
 // Everything under /api goes to QuotesAPI; any other address is a 404 here.
 app.Map("/api/{**path}", (HttpContext context, ApiForwarder forwarder) => forwarder.ForwardAsync(context));
