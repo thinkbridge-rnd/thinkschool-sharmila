@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using MediatR;
 using QuotesApi.Auth;
+using QuotesApi.BackgroundJobs;
 using QuotesApi.Contracts;
 using QuotesApi.Features.Quotes.Commands;
 using QuotesApi.Features.Quotes.Queries;
@@ -103,6 +104,7 @@ public static class QuoteEndpointsExtensions
         CreateQuoteRequest request,
         ClaimsPrincipal user,
         ISender sender,
+        NotificationQueue notifications,
         CancellationToken ct)
     {
         // The policy already let only signed-in users through, so this is a safety net
@@ -119,6 +121,9 @@ public static class QuoteEndpointsExtensions
             });
 
         var created = result.Value!;
+
+        // The quote is saved. Only queue the slow work here; NotificationWorker does it later.
+        await notifications.EnqueueAsync(new QuoteNotificationJob(created.Id), ct);
 
         return Results.Created($"/api/quotes/{created.Id}", created);
     }

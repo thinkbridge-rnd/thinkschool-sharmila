@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using QuotesApi.Auth;
+using QuotesApi.BackgroundJobs;
 using QuotesApi.Data;
 using QuotesApi.Extensions;
 using QuotesApi.Health;
@@ -127,6 +128,13 @@ builder.Services.AddJwtAuthentication(builder.Configuration);
 // (Features/Quotes/Commands and Features/Quotes/Queries) and registers it in DI.
 // An endpoint then only calls ISender.Send(command or query); MediatR runs the matching handler.
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblyContaining<Program>());
+
+// BACKGROUND JOBS (Week 4 day 1 piece 1): POST /api/quotes only puts a job in the queue;
+// NotificationWorker does the slow work later, so the user does not wait for it.
+// SINGLETON queue: the endpoint and the worker must share the same one.
+builder.Services.AddSingleton<NotificationQueue>();
+builder.Services.AddHostedService<NotificationWorker>();
+
 // AUTHORIZATION: "can they do this?" (authentication above only answers "who are they?").
 // Endpoints ask for these policies by name; the rules live only here.
 builder.Services.AddAuthorization(options =>
