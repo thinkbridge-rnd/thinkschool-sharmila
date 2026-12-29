@@ -60,6 +60,10 @@ public sealed class AuthTestApp : IAsyncDisposable
         builder.UseSetting("ConnectionStrings:Quotes", connectionString);
         builder.UseSetting("Jwt:SigningKey", NewSigningKey());
 
+        // Development reads your user-secrets. An empty value turns publishing off,
+        // so the tests never send real messages to Azure Service Bus.
+        builder.UseSetting("ConnectionStrings:ServiceBus", "");
+
         // These test apps run as "Development", where appsettings.Development.json sets a 1-hour
         // access token. UseSetting wins over both appsettings files, so the tests always get the
         // 15 minutes they assert, whatever the Development file says.
