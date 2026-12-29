@@ -5,4 +5,5 @@
   <Project Path="QuotesApi.Tests/QuotesApi.Tests.csproj" />
   <Project Path="QuotesProxy/QuotesProxy.csproj" />
   <Project Path="QuotesProxy.Tests/QuotesProxy.Tests.csproj" />
+  <Project Path="QuotesWorker/QuotesWorker.csproj" />
 </Solution>

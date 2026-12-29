@@ -1,3 +1,5 @@
+// Not used any more (Week 4 day 2 piece 1): replaced by the QuotesWorker project,
+// which reads from Azure Service Bus. Kept to compare with the in-memory version.
 namespace QuotesApi.BackgroundJobs;
 
 /// <summary>

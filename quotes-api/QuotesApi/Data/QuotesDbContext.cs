@@ -12,6 +12,8 @@ public class QuotesDbContext : DbContext
     public DbSet<Collection> Collections => Set<Collection>();
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -93,6 +95,21 @@ public class QuotesDbContext : DbContext
                 .HasFilter("[IsDeleted] = 0")
                 .IncludeProperties(q => q.Text);
         
+        });
+
+        modelBuilder.Entity<ProcessedMessage>(entity =>
+        {
+            // The idempotency key. The database refuses the same message twice for one subscription,
+            // even if two workers try at the same moment.
+            entity.HasKey(m => new { m.MessageId, m.Subscription });
+            entity.Property(m => m.MessageId).HasMaxLength(ProcessedMessage.MaxMessageIdLength);
+            entity.Property(m => m.Subscription).HasMaxLength(ProcessedMessage.MaxSubscriptionLength);
+        });
+
+        modelBuilder.Entity<AuditEntry>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.Action).IsRequired().HasMaxLength(AuditEntry.MaxActionLength);
         });
 
         modelBuilder.Entity<Collection>(entity =>
