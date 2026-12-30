@@ -12,11 +12,6 @@
   color: var(--muted);
 }
 
-.quote-detail h3 {
-  font-size: 0.95rem;
-  margin-bottom: 0.25rem;
-}
-
 blockquote {
   margin: 0;
   font-size: 1.2rem;
@@ -27,8 +22,7 @@ blockquote {
   font-weight: 600;
 }
 
-.meta,
-.hint {
+.meta {
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -44,15 +38,9 @@ blockquote {
   color: #8a1c1c;
 }
 
-/* The error of a failed delete, below the collections. */
-.collections + .error,
-.hint + .error {
+/* The error of a failed delete, below the date. */
+.meta + .error {
   margin-top: 1rem;
-}
-
-.collections {
-  margin: 0;
-  padding-left: 1.25rem;
 }
 
 .back {

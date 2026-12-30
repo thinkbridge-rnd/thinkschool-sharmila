@@ -56,7 +56,7 @@ describe('QuoteDetailComponent', () => {
     http.expectNone(() => true);
   });
 
-  it('shows loading, then the quote with its collections', async () => {
+  it('shows loading, then the quote without its collections', async () => {
     await openQuote('7');
     expect(component.loading()).toBe(true);
     expect(text()).toContain('Loading quote');
@@ -66,17 +66,8 @@ describe('QuoteDetailComponent', () => {
 
     expect(component.loading()).toBe(false);
     expect(text()).toContain('Stay hungry.');
-    expect(text()).toContain('Collections (2)');
-    expect(text()).toContain('Favourites');
-    expect(text()).toContain('Work');
-  });
-
-  it('shows "Not in any collection yet" when collections is empty', async () => {
-    await openQuote('3');
-    http.expectOne(url(3)).flush(details(3, 'Alone.'));
-    await fixture.whenStable();
-    expect(text()).toContain('Collections (0)');
-    expect(text()).toContain('Not in any collection yet.');
+    expect(text()).not.toContain('Collections');
+    expect(text()).not.toContain('Favourites');
   });
 
   it('shows a clear message for a 404 (unknown or deleted quote)', async () => {

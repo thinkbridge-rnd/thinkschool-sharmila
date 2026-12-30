@@ -49,9 +49,7 @@
                 <blockquote>{{ quote.text }}</blockquote>
                 <p class="author">— {{ quote.author }}</p>
                 <p class="meta">
-                  Added {{ quote.createdAt | date: 'd MMM y, HH:mm' }} ·
-                  Saved in {{ quote.savedInCollections }}
-                  {{ quote.savedInCollections === 1 ? 'collection' : 'collections' }}
+                  Added {{ quote.createdAt | date: 'd MMM y, HH:mm' }}
                 </p>
               </a>
             </li>

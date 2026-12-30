@@ -97,13 +97,13 @@ describe('QuoteListComponent', () => {
     expect(text()).toContain('Page 1 of 5004 (50035 quotes)');
   });
 
-  it('renders author, text, date and savedInCollections from the real field names', async () => {
+  it('renders author and text, but not how many collections hold the quote', async () => {
     await respond(page([quote(1, 'Ada Lovelace', 'Imagination is the discovering faculty.', 2)]));
 
     expect(listItems().length).toBe(1);
     expect(text()).toContain('Ada Lovelace');
     expect(text()).toContain('Imagination is the discovering faculty.');
-    expect(text()).toContain('Saved in 2 collections');
+    expect(text()).not.toContain('Saved in');
     expect(text()).toContain('Showing 1 of 1 quotes');
   });
 
