@@ -1,7 +1,6 @@
 import {
   Component,
   DestroyRef,
-  computed,
   inject,
   input,
   numberAttribute,
@@ -52,8 +51,6 @@ export class QuoteDetailComponent {
 
   /** False for a quote that does not exist: the same request would give the same answer. */
   readonly canRetry = signal(false);
-
-  readonly collectionCount = computed(() => this.quote()?.collections.length ?? 0);
 
   // ---------- deleting ----------
   /**
