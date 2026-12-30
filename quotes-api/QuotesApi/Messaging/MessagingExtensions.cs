@@ -14,6 +14,9 @@ public static class MessagingExtensions
 
         // One client for the whole app: it keeps its connection open and is safe to share.
         services.AddSingleton(_ => new ServiceBusClient(connectionString));
+
+        // Only here: without Service Bus the relay would mark messages as sent when nothing was sent.
+        services.AddHostedService<OutboxRelay>();
         return services.AddSingleton<IQuoteEventPublisher, ServiceBusQuoteEventPublisher>();
     }
 }

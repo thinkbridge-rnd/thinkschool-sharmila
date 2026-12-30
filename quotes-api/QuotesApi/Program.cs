@@ -129,8 +129,8 @@ builder.Services.AddJwtAuthentication(builder.Configuration);
 // An endpoint then only calls ISender.Send(command or query); MediatR runs the matching handler.
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblyContaining<Program>());
 
-// MESSAGING (Week 4 day 2 piece 1): POST /api/quotes publishes a message to a Service Bus topic.
-// This replaces the in-memory queue, so waiting messages are not lost when the app stops.
+// MESSAGING: POST /api/quotes saves the quote and an outbox message together.
+// OutboxRelay then sends the message to a Service Bus topic, so a crash cannot lose it.
 builder.Services.AddQuoteMessaging(builder.Configuration);
 
 // AUTHORIZATION: "can they do this?" (authentication above only answers "who are they?").

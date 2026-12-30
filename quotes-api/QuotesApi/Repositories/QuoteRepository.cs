@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using QuotesApi.Data;
+using QuotesApi.Messaging;
 using QuotesApi.Models;
 
 namespace QuotesApi.Repositories;
@@ -38,6 +39,16 @@ public class QuoteRepository : IQuoteRepository
     public async Task<Quote> AddAsync(Quote quote, CancellationToken ct)
     {
         _db.Quotes.Add(quote);
+
+        // Saved in the same transaction as the quote: both are saved, or neither is.
+        _db.OutboxMessages.Add(new OutboxMessage
+        {
+            Type = nameof(QuoteCreatedEvent),
+            Quote = quote,
+            Author = quote.Author,
+            CreatedAt = quote.CreatedAt
+        });
+
         await _db.SaveChangesAsync(ct);
 
         _logger.LogInformation(
