@@ -45,10 +45,11 @@ public sealed class ServiceBusQuoteEventPublisher : IQuoteEventPublisher
         }
         catch (Exception ex)
         {
-            // The quote is already saved, so the request must not fail here.
-            // Known gap: this message is lost. The outbox pattern fixes that.
             _logger.LogError(ex, "Could not publish message {MessageId} for quote {QuoteId}",
                 message.MessageId, quoteEvent.QuoteId);
+
+            // The relay must know it failed, so it keeps SentAt empty and tries again.
+            throw;
         }
     }
 }

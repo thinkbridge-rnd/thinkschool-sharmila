@@ -14,6 +14,7 @@ public class QuotesDbContext : DbContext
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -110,6 +111,22 @@ public class QuotesDbContext : DbContext
         {
             entity.HasKey(a => a.Id);
             entity.Property(a => a.Action).IsRequired().HasMaxLength(AuditEntry.MaxActionLength);
+        });
+
+        modelBuilder.Entity<OutboxMessage>(entity =>
+        {
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.Type).IsRequired().HasMaxLength(OutboxMessage.MaxTypeLength);
+            entity.Property(m => m.Author).IsRequired().HasMaxLength(Quote.MaxAuthorLength);
+
+            // Each outbox message belongs to one quote.
+            entity.HasOne(m => m.Quote)
+                .WithMany()
+                .HasForeignKey(m => m.QuoteId);
+
+            // Helps the relay find unsent messages quickly.
+            entity.HasIndex(m => m.CreatedAt)
+                .HasFilter("[SentAt] IS NULL");
         });
 
         modelBuilder.Entity<Collection>(entity =>

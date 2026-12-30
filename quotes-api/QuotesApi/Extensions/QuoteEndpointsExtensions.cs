@@ -4,7 +4,6 @@ using QuotesApi.Auth;
 using QuotesApi.Contracts;
 using QuotesApi.Features.Quotes.Commands;
 using QuotesApi.Features.Quotes.Queries;
-using QuotesApi.Messaging;
 using QuotesApi.Validation;
 
 namespace QuotesApi.Extensions;
@@ -104,7 +103,6 @@ public static class QuoteEndpointsExtensions
         CreateQuoteRequest request,
         ClaimsPrincipal user,
         ISender sender,
-        IQuoteEventPublisher publisher,
         CancellationToken ct)
     {
         // The policy already let only signed-in users through, so this is a safety net
@@ -121,11 +119,6 @@ public static class QuoteEndpointsExtensions
             });
 
         var created = result.Value!;
-
-        // The quote is saved. CancellationToken.None: a disconnected client must not stop the message.
-        await publisher.PublishAsync(
-            new QuoteCreatedEvent(Guid.NewGuid(), created.Id, created.Author, DateTime.UtcNow),
-            CancellationToken.None);
 
         return Results.Created($"/api/quotes/{created.Id}", created);
     }
