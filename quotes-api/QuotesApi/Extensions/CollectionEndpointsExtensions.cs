@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Caching.Hybrid;
 using QuotesApi.Auth;
+using QuotesApi.Caching;
 using QuotesApi.Contracts;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
@@ -100,6 +102,8 @@ public static class CollectionEndpointsExtensions
         ICollectionRepository collections,
         IQuoteRepository quotes,
         IClock clock,
+        HybridCache cache,
+        ILogger<Program> logger,
         CancellationToken ct)
     {
         var collection = await collections.GetById(id, ct);
@@ -119,6 +123,9 @@ public static class CollectionEndpointsExtensions
         collection.AddItem(quoteId, clock); // throws DomainException if an invariant would break
         await collections.Update(collection, ct);
 
+        // The quote list shows SavedInCollections, so the cached pages are old now.
+        await cache.ClearQuoteListAsync(logger);
+
         return Results.Ok(CollectionResponse.From(collection));
     }
 
@@ -126,6 +133,8 @@ public static class CollectionEndpointsExtensions
         int id,
         int quoteId,
         ICollectionRepository repo,
+        HybridCache cache,
+        ILogger<Program> logger,
         CancellationToken ct)
     {
         var collection = await repo.GetById(id, ct);
@@ -142,6 +151,10 @@ public static class CollectionEndpointsExtensions
 
         collection.RemoveItem(quoteId);
         await repo.Update(collection, ct);
+
+        // The quote list shows SavedInCollections, so the cached pages are old now.
+        await cache.ClearQuoteListAsync(logger);
+
         return Results.NoContent();
     }
 
