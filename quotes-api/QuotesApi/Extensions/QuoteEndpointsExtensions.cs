@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using MediatR;
+using Microsoft.Extensions.Caching.Hybrid;
 using QuotesApi.Auth;
+using QuotesApi.Caching;
 using QuotesApi.Contracts;
 using QuotesApi.Features.Quotes.Commands;
 using QuotesApi.Features.Quotes.Queries;
@@ -103,6 +105,8 @@ public static class QuoteEndpointsExtensions
         CreateQuoteRequest request,
         ClaimsPrincipal user,
         ISender sender,
+        HybridCache cache,
+        ILogger<Program> logger,
         CancellationToken ct)
     {
         // The policy already let only signed-in users through, so this is a safety net
@@ -120,6 +124,9 @@ public static class QuoteEndpointsExtensions
 
         var created = result.Value!;
 
+        // The new quote changes the list, so the cached pages are old now.
+        await cache.ClearQuoteListAsync(logger);
+
         return Results.Created($"/api/quotes/{created.Id}", created);
     }
 
@@ -128,9 +135,17 @@ public static class QuoteEndpointsExtensions
     // "Is this your quote?" is NOT checked here: the can-delete-own-quotes policy
     // (QuoteOwnerHandler) already checked it before this method was called.
     private static async Task<IResult> DeleteQuoteAsync(
-        int id, ISender sender, CancellationToken ct)
+        int id,
+        ISender sender,
+        HybridCache cache,
+        ILogger<Program> logger,
+        CancellationToken ct)
     {
         var deleted = await sender.Send(new DeleteQuoteCommand(id), ct);
+
+        // The deleted quote must disappear from the cached pages too.
+        if (deleted)
+            await cache.ClearQuoteListAsync(logger);
 
         return deleted ? Results.NoContent() : QuoteNotFound(id);
     }

@@ -2,10 +2,12 @@
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using QuotesApi.Auth;
+using QuotesApi.Caching;
 using QuotesApi.Data;
 using QuotesApi.Extensions;
 using QuotesApi.Health;
@@ -122,6 +124,25 @@ builder.Services.AddHealthChecks()
 builder.Services.Configure<SeedUserOptions>(builder.Configuration.GetSection(SeedUserOptions.SectionName));
 
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// CACHING: HybridCache looks in the app's memory first, then in Redis, then in the database.
+// It is used for the quote list (GetQuotesHandler). When many requests miss at the same time,
+// only one of them loads from the database and the others wait for its result.
+// Without a Redis address (for example in the tests), only memory is used.
+var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
+if (!string.IsNullOrWhiteSpace(redisConnectionString))
+{
+    builder.Services.AddStackExchangeRedisCache(options => options.Configuration = redisConnectionString);
+}
+
+builder.Services.AddHybridCache(options =>
+    options.DefaultEntryOptions = new HybridCacheEntryOptions
+    {
+        Expiration = TimeSpan.FromMinutes(5),           // total time, used for Redis
+        LocalCacheExpiration = TimeSpan.FromMinutes(1)  // time in the app's memory
+    });
+builder.Services.AddSingleton<QuoteCacheStats>();
+
 builder.Services.AddJwtAuthentication(builder.Configuration);
 
 // CQRS-lite (Week 2 day 6 piece 1): MediatR finds every IRequestHandler in this project
@@ -240,6 +261,12 @@ app.MapAuthEndpoints();
 app.MapQuoteEndpoints();
 app.MapCollectionEndpoints();
 app.MapAuthorEndpoints();   // Slow endpoint for the performance exercise (N+1 + missing index).
+
+// Hit rate and database loads of the quote list. Only for measuring, so only in Development.
+if (app.Environment.IsDevelopment())
+{
+    app.MapGet("/cache-stats", (QuoteCacheStats stats) => stats.Read());
+}
 
 // No RequireAuthorization: a health probe (curl, Docker, Azure Container Apps) sends no token.
 // The response is only the overall status text, no error details or connection strings.
