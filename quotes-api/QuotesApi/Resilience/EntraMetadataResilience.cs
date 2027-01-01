@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
 
@@ -18,23 +19,29 @@ namespace QuotesApi.Resilience;
 ///
 /// THE PIPELINE (Microsoft.Extensions.Http.Resilience, which is built on Polly v8).
 /// The strategy added FIRST is the OUTERMOST one, so a request goes through them in this order:
-///   1. Total timeout   10 s   the whole call, all retries and waits included, never takes longer.
-///   2. Retry           3x     exponential backoff with jitter (about 0.5 s, 1 s, 2 s, randomised
+///   1. Bulkhead        10     at most 10 calls run at the same time. An extra call is refused at
+///                             once with RateLimiterRejectedException, it does not wait. So a slow
+///                             Microsoft can never hold more than 10 of our calls.
+///   2. Total timeout   10 s   the whole call, all retries and waits included, never takes longer.
+///   3. Retry           3x     exponential backoff with jitter (about 0.5 s, 1 s, 2 s, randomised
 ///                             so many servers do not retry at the same moment).
 ///                             Only transient failures are retried: network errors, timeouts,
 ///                             5xx, 408 and 429. A 404 or 401 is returned at once.
-///   3. Circuit breaker        opens when 50% or more of the calls in the last 30 s failed
+///                             Only safe methods such as GET are retried. A POST, PUT, PATCH or
+///                             DELETE is sent once, because repeating it could do the work twice.
+///   4. Circuit breaker        opens when 50% or more of the calls in the last 30 s failed
 ///                             (and there were at least 5 calls). While it is open, calls fail at
 ///                             once with BrokenCircuitException for 30 s instead of waiting on a
-///                             service that is down. Then one trial call is let through.
-///   4. Attempt timeout 3 s    one single try. A hung try is cancelled and retried, so a hang does
+///                             service that is down. Then one trial call is let through (half-open):
+///                             if it works the circuit closes, if it fails the circuit opens again.
+///   5. Attempt timeout 3 s    one single try. A hung try is cancelled and retried, so a hang does
 ///                             not use up the whole 10 s budget.
 /// (The assignment example adds the timeout last, after the circuit breaker. Added there, it is a
 /// per-try timeout, not a total one. That is why there is a total timeout first AND a per-try
 /// timeout last.)
 ///
-/// LOGGING: every retry, every timeout and every circuit state change is logged (category
-/// "QuotesApi.Resilience"). If all tries fail, the last error is NOT hidden: the exception or the
+/// LOGGING: every refused call (bulkhead), every retry, every timeout and every circuit state
+/// change is logged (category "QuotesApi.Resilience"). If all tries fail, the last error is NOT hidden: the exception or the
 /// failed response goes back to the JwtBearer handler, which logs it and answers 401.
 /// </summary>
 public static class EntraMetadataResilience
@@ -47,6 +54,12 @@ public static class EntraMetadataResilience
 
     /// <summary>Category of the log lines written by this pipeline.</summary>
     public const string LoggerCategory = "QuotesApi.Resilience";
+
+    /// <summary>
+    /// Bulkhead: how many calls may run at the same time. This call is rare, so 10 is more than
+    /// enough on a normal day. The limit only matters when Microsoft is slow and calls pile up.
+    /// </summary>
+    public const int MaxConcurrentCalls = 10;
 
     public static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(3);
@@ -85,7 +98,26 @@ public static class EntraMetadataResilience
                     .GetRequiredService<ILoggerFactory>()
                     .CreateLogger(LoggerCategory);
 
-                // 1. Total timeout (outermost).
+                // 1. Bulkhead (outermost): limits how many calls run at the same time.
+                pipeline.AddRateLimiter(new HttpRateLimiterStrategyOptions
+                {
+                    Name = "Bulkhead",
+                    DefaultRateLimiterOptions = new ConcurrencyLimiterOptions
+                    {
+                        PermitLimit = MaxConcurrentCalls,
+                        // No waiting line: an extra call is refused at once.
+                        QueueLimit = 0
+                    },
+                    OnRejected = _ =>
+                    {
+                        logger.LogWarning(
+                            "HTTP call from {Client} refused by the bulkhead: {MaxConcurrentCalls} calls are already running",
+                            ClientName, MaxConcurrentCalls);
+                        return ValueTask.CompletedTask;
+                    }
+                });
+
+                // 2. Total timeout.
                 pipeline.AddTimeout(new HttpTimeoutStrategyOptions
                 {
                     Name = "TotalTimeout",
@@ -99,8 +131,8 @@ public static class EntraMetadataResilience
                     }
                 });
 
-                // 2. Retry with exponential backoff and jitter.
-                pipeline.AddRetry(new HttpRetryStrategyOptions
+                // 3. Retry with exponential backoff and jitter.
+                var retry = new HttpRetryStrategyOptions
                 {
                     MaxRetryAttempts = MaxRetryAttempts,
                     BackoffType = DelayBackoffType.Exponential,
@@ -120,9 +152,12 @@ public static class EntraMetadataResilience
                             args.RetryDelay);
                         return ValueTask.CompletedTask;
                     }
-                });
+                };
+                // Idempotent only: POST, PUT, PATCH and DELETE are never retried.
+                retry.DisableForUnsafeHttpMethods();
+                pipeline.AddRetry(retry);
 
-                // 3. Circuit breaker.
+                // 4. Circuit breaker.
                 pipeline.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
                 {
                     FailureRatio = FailureRatio,
@@ -153,7 +188,7 @@ public static class EntraMetadataResilience
                     }
                 });
 
-                // 4. Timeout for one single try (innermost).
+                // 5. Timeout for one single try (innermost).
                 pipeline.AddTimeout(new HttpTimeoutStrategyOptions
                 {
                     Name = "AttemptTimeout",
